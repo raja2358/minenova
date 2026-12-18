@@ -1,0 +1,154 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MineNova | Mining App</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#090b12;color:#f5f1e7;
+ font-family:Arial,sans-serif;
+}
+.app{max-width:480px;margin:auto;min-height:100vh;padding:22px 18px 95px}
+header{display:flex;justify-content:space-between;align-items:center}
+.logo{font-size:23px;font-weight:800;color:#e8bd62}
+.tag{font-size:11px;color:#aaa;background:#191c27;padding:8px 12px;border-radius:20px}
+.welcome{margin-top:32px;color:#aaa;font-size:14px}
+h1{font-size:27px;margin:8px 0}
+.balance{
+ margin-top:22px;padding:25px;border-radius:22px;
+ background:linear-gradient(135deg,#292216,#11131c);
+ border:1px solid #65502d;
+}
+.small{font-size:13px;color:#b9ae98}
+.amount{font-size:35px;font-weight:800;margin:12px 0;color:#f3cf7c}
+.coin-area{text-align:center;margin:30px 0 20px}
+.coin{
+ width:150px;height:150px;border-radius:50%;margin:auto;
+ display:flex;align-items:center;justify-content:center;
+ font-size:58px;font-weight:bold;color:#211708;
+ background:radial-gradient(circle at 35% 30%,#fff0b0,#dba638 55%,#76501c);
+ box-shadow:0 0 45px #dba63844;
+ border:5px solid #f4d68d;
+}
+.mine-btn{
+ margin-top:25px;width:100%;padding:17px;border:0;
+ border-radius:14px;background:#e5b957;color:#17120a;
+ font-size:17px;font-weight:bold;cursor:pointer;
+}
+.note{text-align:center;color:#999;font-size:12px;margin-top:12px}
+.section{margin-top:28px}
+.section h2{font-size:18px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.stat{
+ background:#151925;border:1px solid #292d39;
+ border-radius:15px;padding:17px;
+}
+.stat strong{display:block;font-size:21px;color:#edc56f;margin-top:8px}
+.stat span{font-size:12px;color:#aaa}
+nav{
+ position:fixed;bottom:0;left:50%;transform:translateX(-50%);
+ width:100%;max-width:480px;background:#11141e;
+ border-top:1px solid #292d39;
+ display:flex;justify-content:space-around;padding:13px 5px;
+}
+nav button{
+ border:0;background:none;color:#aaa;font-size:12px;
+ cursor:pointer;padding:8px;
+}
+nav button.active{color:#efc66e}
+.page{display:none}
+.page.active{display:block}
+.card{
+ background:#151925;border:1px solid #292d39;
+ border-radius:15px;padding:18px;margin-top:14px;
+}
+.card p{color:#aaa;font-size:13px;line-height:1.5}
+input{
+ width:100%;padding:14px;border-radius:10px;
+ border:1px solid #444;background:#0c0f17;color:white;margin-top:12px
+}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+ <div class="logo">✦ MINENOVA</div>
+ <div class="tag">BSC NETWORK</div>
+</header>
+
+<div class="page active" id="home">
+ <div class="welcome">WELCOME TO MINENOVA</div>
+ <h1>Your Mining Dashboard</h1>
+
+ <div class="balance">
+  <div class="small">YOUR TOTAL POINTS</div>
+  <div class="amount">1,250 <small style="font-size:14px">PTS</small></div>
+  <div class="small">NOVA campaign points · Preview only</div>
+ </div>
+
+ <div class="coin-area">
+  <div class="coin">N</div>
+  <button class="mine-btn" onclick="alert('Preview only: mining will be connected to the secure bot backend.')">
+   ✦ START MINING
+  </button>
+  <div class="note">Mining timer will appear here after backend connection.</div>
+ </div>
+
+ <div class="section">
+  <h2>Your Overview</h2>
+  <div class="stats">
+   <div class="stat"><span>Mining Days</span><strong>0 / 15</strong></div>
+   <div class="stat"><span>Referral Points</span><strong>0 PTS</strong></div>
+   <div class="stat"><span>Daily Reward</span><strong>100 PTS</strong></div>
+   <div class="stat"><span>Campaign</span><strong>15 Days</strong></div>
+  </div>
+ </div>
+</div>
+
+<div class="page" id="tasks">
+ <h1>Tasks</h1>
+ <div class="card">
+  <h3>Complete Campaign Tasks</h3>
+  <p>Verified tasks and rewards will be shown here.</p>
+ </div>
+</div>
+
+<div class="page" id="refer">
+ <h1>Invite Friends</h1>
+ <div class="card">
+  <h3>Your Referral Program</h3>
+  <p>Invite friends using your personal referral link. Eligible referral rewards will be verified by the server.</p>
+ </div>
+</div>
+
+<div class="page" id="wallet">
+ <h1>Your Wallet</h1>
+ <div class="card">
+  <h3>BNB Chain Wallet</h3>
+  <p>Enter your public wallet address only. Never enter your seed phrase or private key.</p>
+  <input placeholder="0x... public wallet address">
+  <p>Wallet connection will be added securely in the next development stage.</p>
+ </div>
+</div>
+
+<nav>
+ <button class="active" onclick="showPage('home',this)">⌂<br>Home</button>
+ <button onclick="showPage('tasks',this)">▤<br>Tasks</button>
+ <button onclick="showPage('refer',this)">♧<br>Refer</button>
+ <button onclick="showPage('wallet',this)">◈<br>Wallet</button>
+</nav>
+</div>
+
+<script>
+function showPage(id,button){
+ document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+ document.getElementById(id).classList.add('active');
+ document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
+ button.classList.add('active');
+}
+</script>
+</body>
+</html>
