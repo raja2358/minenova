@@ -5,6 +5,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>MineNova | Mining App</title>
+
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+
 <style>
 *{box-sizing:border-box}
 body{
@@ -72,8 +75,10 @@ input{
 }
 </style>
 </head>
+
 <body>
 <div class="app">
+
 <header>
  <div class="logo">✦ MINENOVA</div>
  <div class="tag">BSC NETWORK</div>
@@ -85,16 +90,16 @@ input{
 
  <div class="balance">
   <div class="small">YOUR TOTAL POINTS</div>
-  <div class="amount">1,250 <small style="font-size:14px">PTS</small></div>
+  <div class="amount" id="balanceAmount">Loading...</div>
   <div class="small">NOVA campaign points · Preview only</div>
  </div>
 
  <div class="coin-area">
   <div class="coin">N</div>
-  <button class="mine-btn" onclick="alert('Preview only: mining will be connected to the secure bot backend.')">
+  <button class="mine-btn" onclick="showMiningMessage()">
    ✦ START MINING
   </button>
-  <div class="note">Mining timer will appear here after backend connection.</div>
+  <div class="note">Mining will be handled securely by the Telegram bot.</div>
  </div>
 
  <div class="section">
@@ -140,6 +145,7 @@ input{
  <button onclick="showPage('refer',this)">♧<br>Refer</button>
  <button onclick="showPage('wallet',this)">◈<br>Wallet</button>
 </nav>
+
 </div>
 
 <script>
@@ -149,6 +155,50 @@ function showPage(id,button){
  document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
  button.classList.add('active');
 }
+
+function showMiningMessage(){
+ alert("Please use the MineNova Telegram bot to start mining.");
+}
+
+async function loadBalance(){
+ const balanceElement=document.getElementById("balanceAmount");
+ const tg=window.Telegram?.WebApp;
+
+ if(!tg || !tg.initData){
+  balanceElement.textContent="Open inside Telegram";
+  return;
+ }
+
+ tg.ready();
+ tg.expand();
+
+ try{
+  const response=await fetch(
+   "https://minenova.onrender.com/me",
+   {
+    method:"GET",
+    headers:{
+     "X-Telegram-Init-Data":tg.initData
+    }
+   }
+  );
+
+  if(!response.ok){
+   throw new Error("Account verification failed");
+  }
+
+  const data=await response.json();
+
+  balanceElement.textContent=
+   Number(data.balance).toLocaleString("en-IN")+" PTS";
+
+ }catch(error){
+  balanceElement.textContent="Balance unavailable";
+  console.error("MineNova API:",error);
+ }
+}
+
+loadBalance();
 </script>
 </body>
 </html>
