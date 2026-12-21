@@ -3,4 +3,3 @@ uvicorn
 python-dotenv
 aiogram
 psycopg[binary]
-psycopg[binary]
