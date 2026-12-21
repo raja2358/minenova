@@ -1,18 +1,29 @@
-import sqlite3
+
 import os
 import hmac
 import hashlib
 import json
 import time
+
+import psycopg
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
 from urllib.parse import parse_qsl
 from fastapi.middleware.cors import CORSMiddleware
+
 load_dotenv()
+
 BOT_TOKEN = os.getenv("BOT_TOKEN")
-app = FastAPI(title="MineNova API")
+DATABASE_URL = os.getenv("DATABASE_URL")
+
 if not BOT_TOKEN:
     raise RuntimeError("BOT_TOKEN missing in .env")
+
+if not DATABASE_URL:
+    raise RuntimeError("DATABASE_URL missing in environment")
+
+app = FastAPI(title="MineNova API")
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -24,10 +35,34 @@ app.add_middleware(
     allow_methods=["GET"],
     allow_headers=["*"],
 )
-DB_NAME = "minenova.db"
+
+
+def get_db():
+    return psycopg.connect(DATABASE_URL)
+
+
+def init_db():
+    with get_db() as db:
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                user_id BIGINT PRIMARY KEY,
+                username TEXT,
+                balance BIGINT DEFAULT 0,
+                last_mined DOUBLE PRECISION DEFAULT 0,
+                referred_by BIGINT,
+                wallet_address TEXT
+            )
+        """)
+@app.on_event("startup")
+def startup_event():
+    init_db()
+
 def verify_telegram_data(init_data: str):
     if not init_data:
-        raise HTTPException(status_code=401, detail="Telegram data missing")
+        raise HTTPException(
+            status_code=401,
+            detail="Telegram data missing"
+        )
 
     try:
         data = dict(parse_qsl(init_data, strict_parsing=True))
@@ -36,12 +71,20 @@ def verify_telegram_data(init_data: str):
         auth_date = int(data.get("auth_date", "0"))
 
         if time.time() - auth_date > 86400:
-            raise HTTPException(status_code=401, detail="Telegram data expired")
+            raise HTTPException(
+                status_code=401,
+                detail="Telegram data expired"
+            )
+
         if auth_date > time.time() + 60:
-             raise HTTPException(status_code=401, detail="Invalid timestamp")
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid timestamp"
+            )
 
         data_check_string = "\n".join(
-            f"{key}={value}" for key, value in sorted(data.items())
+            f"{key}={value}"
+            for key, value in sorted(data.items())
         )
 
         secret_key = hmac.new(
@@ -56,39 +99,36 @@ def verify_telegram_data(init_data: str):
             hashlib.sha256
         ).hexdigest()
 
-        if not hmac.compare_digest(calculated_hash, received_hash):
-            raise HTTPException(status_code=401, detail="Invalid Telegram data")
+        if not hmac.compare_digest(
+            calculated_hash,
+            received_hash
+        ):
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid Telegram data"
+            )
 
-        user = json.loads(data["user"])
-        return user
+        return json.loads(data["user"])
 
     except HTTPException:
         raise
     except Exception:
-        raise HTTPException(status_code=401, detail="Invalid Telegram data")
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid Telegram data"
+        )
+
+
+@app.on_event("startup")
+def startup():
+    init_db()
+
 
 @app.get("/")
 def home():
     return {"message": "MineNova API is running!"}
 
 
-# @app.get("/user/{user_id}")
-def get_user(user_id: int):
-    with sqlite3.connect(DB_NAME) as db:
-        user = db.execute(
-            "SELECT user_id, username, balance, wallet_address FROM users WHERE user_id = ?",
-            (user_id,)
-        ).fetchone()
-
-    if user is None:
-        raise HTTPException(status_code=404, detail="User not found")
-
-    return {
-        "user_id": user[0],
-        "username": user[1],
-        "balance": user[2],
-        "wallet_address": user[3]
-    }
 @app.get("/me")
 def get_my_account(request: Request):
     init_data = request.headers.get("X-Telegram-Init-Data")
@@ -97,16 +137,33 @@ def get_my_account(request: Request):
     user_id = telegram_user.get("id")
 
     if not user_id:
-        raise HTTPException(status_code=401, detail="Invalid Telegram user")
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid Telegram user"
+        )
 
-    with sqlite3.connect(DB_NAME) as db:
-        user = db.execute(
-            "SELECT user_id, username, balance FROM users WHERE user_id = ?",
-            (user_id,)
-        ).fetchone()
+    try:
+        with get_db() as db:
+            user = db.execute(
+                """
+                SELECT user_id, username, balance
+                FROM users
+                WHERE user_id = %s
+                """,
+                (user_id,)
+            ).fetchone()
+
+    except psycopg.Error:
+        raise HTTPException(
+            status_code=503,
+            detail="Database temporarily unavailable"
+        )
 
     if user is None:
-        raise HTTPException(status_code=404, detail="User not found")
+        raise HTTPException(
+            status_code=404,
+            detail="User not found"
+        )
 
     return {
         "user_id": user[0],
