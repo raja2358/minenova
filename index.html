@@ -1,4 +1,4 @@
-
+```html
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -41,6 +41,7 @@ h1{font-size:27px;margin:8px 0}
  border-radius:14px;background:#e5b957;color:#17120a;
  font-size:17px;font-weight:bold;cursor:pointer;
 }
+.mine-btn:disabled{opacity:.6;cursor:not-allowed}
 .note{text-align:center;color:#999;font-size:12px;margin-top:12px}
 .section{margin-top:28px}
 .section h2{font-size:18px}
@@ -96,10 +97,10 @@ input{
 
  <div class="coin-area">
   <div class="coin">N</div>
-  <button class="mine-btn" onclick="showMiningMessage()">
+  <button class="mine-btn" id="mineButton" onclick="showMiningMessage()">
    ✦ START MINING
   </button>
-  <div class="note">Mining will be handled securely by the Telegram bot.</div>
+  <div class="note">Earn 100 PTS every 24 hours.</div>
  </div>
 
  <div class="section">
@@ -156,10 +157,6 @@ function showPage(id,button){
  button.classList.add('active');
 }
 
-function showMiningMessage(){
- alert("Please use the MineNova Telegram bot to start mining.");
-}
-
 async function loadBalance(){
  const balanceElement=document.getElementById("balanceAmount");
  const tg=window.Telegram?.WebApp;
@@ -198,7 +195,50 @@ async function loadBalance(){
  }
 }
 
+async function showMiningMessage(){
+ const tg=window.Telegram?.WebApp;
+ const button=document.getElementById("mineButton");
+
+ if(!tg || !tg.initData){
+  alert("Please open MineNova inside Telegram.");
+  return;
+ }
+
+ button.disabled=true;
+ button.textContent="MINING...";
+
+ try{
+  const response=await fetch(
+   "https://minenova.onrender.com/mine",
+   {
+    method:"POST",
+    headers:{
+     "X-Telegram-Init-Data":tg.initData
+    }
+   }
+  );
+
+  const data=await response.json();
+
+  if(!response.ok){
+   throw new Error(data.detail || "Mining failed");
+  }
+
+  await loadBalance();
+  alert("Mining successful! You earned 100 PTS.");
+
+ }catch(error){
+  alert(error.message);
+  console.error("MineNova Mining:",error);
+
+ }finally{
+  button.disabled=false;
+  button.textContent="✦ START MINING";
+ }
+}
+
 loadBalance();
 </script>
 </body>
 </html>
+```
