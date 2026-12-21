@@ -106,10 +106,22 @@ input{
  <div class="section">
   <h2>Your Overview</h2>
   <div class="stats">
-   <div class="stat"><span>Mining Days</span><strong>0 / 15</strong></div>
-   <div class="stat"><span>Referral Points</span><strong>0 PTS</strong></div>
-   <div class="stat"><span>Daily Reward</span><strong>100 PTS</strong></div>
-   <div class="stat"><span>Campaign</span><strong>15 Days</strong></div>
+   <div class="stat">
+    <span>Mining Days</span>
+    <strong id="miningDays">0 / 15</strong>
+   </div>
+   <div class="stat">
+    <span>Referral Points</span>
+    <strong>0 PTS</strong>
+   </div>
+   <div class="stat">
+    <span>Daily Reward</span>
+    <strong>100 PTS</strong>
+   </div>
+   <div class="stat">
+    <span>Campaign</span>
+    <strong>15 Days</strong>
+   </div>
   </div>
  </div>
 </div>
@@ -159,10 +171,12 @@ function showPage(id,button){
 
 async function loadBalance(){
  const balanceElement=document.getElementById("balanceAmount");
+ const miningDaysElement=document.getElementById("miningDays");
  const tg=window.Telegram?.WebApp;
 
  if(!tg || !tg.initData){
   balanceElement.textContent="Open inside Telegram";
+  miningDaysElement.textContent="0 / 15";
   return;
  }
 
@@ -189,6 +203,9 @@ async function loadBalance(){
   balanceElement.textContent=
    Number(data.balance).toLocaleString("en-IN")+" PTS";
 
+  miningDaysElement.textContent=
+   (Number(data.mining_days)||0)+" / 15";
+
  }catch(error){
   balanceElement.textContent="Balance unavailable";
   console.error("MineNova API:",error);
@@ -203,6 +220,8 @@ async function showMiningMessage(){
   alert("Please open MineNova inside Telegram.");
   return;
  }
+
+ if(button.disabled)return;
 
  button.disabled=true;
  button.textContent="MINING...";
@@ -225,7 +244,12 @@ async function showMiningMessage(){
   }
 
   await loadBalance();
-  alert("Mining successful! You earned 100 PTS.");
+
+  alert(
+   "Mining successful!\n" +
+   "Reward: 100 PTS\n" +
+   "Mining Days: " + data.mining_days + " / 15"
+  );
 
  }catch(error){
   alert(error.message);
