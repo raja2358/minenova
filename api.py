@@ -50,12 +50,21 @@ def init_db():
                 balance BIGINT DEFAULT 0,
                 last_mined DOUBLE PRECISION DEFAULT 0,
                 referred_by BIGINT,
-                wallet_address TEXT
+                wallet_address TEXT,
+                mining_days INTEGER DEFAULT 0
             )
         """)
+
+        db.execute("""
+            ALTER TABLE users
+            ADD COLUMN IF NOT EXISTS mining_days INTEGER DEFAULT 0
+        """)
+
+
 @app.on_event("startup")
 def startup_event():
     init_db()
+
 
 def verify_telegram_data(init_data: str):
     if not init_data:
@@ -119,11 +128,6 @@ def verify_telegram_data(init_data: str):
         )
 
 
-@app.on_event("startup")
-def startup():
-    init_db()
-
-
 @app.get("/")
 def home():
     return {"message": "MineNova API is running!"}
@@ -146,7 +150,7 @@ def get_my_account(request: Request):
         with get_db() as db:
             user = db.execute(
                 """
-                SELECT user_id, username, balance
+                SELECT user_id, username, balance, mining_days
                 FROM users
                 WHERE user_id = %s
                 """,
@@ -168,8 +172,12 @@ def get_my_account(request: Request):
     return {
         "user_id": user[0],
         "username": user[1],
-        "balance": user[2]
+        "balance": user[2],
+        "mining_days": user[3] or 0,
+        "total_mining_days": 15
     }
+
+
 @app.post("/mine")
 def mine_points(request: Request):
     init_data = request.headers.get("X-Telegram-Init-Data")
@@ -177,7 +185,10 @@ def mine_points(request: Request):
     user_id = telegram_user.get("id")
 
     if not user_id:
-        raise HTTPException(status_code=401, detail="Invalid Telegram user")
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid Telegram user"
+        )
 
     now = time.time()
 
@@ -185,7 +196,7 @@ def mine_points(request: Request):
         with get_db() as db:
             user = db.execute(
                 """
-                SELECT balance, last_mined
+                SELECT balance, last_mined, mining_days
                 FROM users
                 WHERE user_id = %s
                 FOR UPDATE
@@ -194,9 +205,14 @@ def mine_points(request: Request):
             ).fetchone()
 
             if user is None:
-                raise HTTPException(status_code=404, detail="User not found")
+                raise HTTPException(
+                    status_code=404,
+                    detail="User not found"
+                )
 
-            balance, last_mined = user
+            balance, last_mined, mining_days = user
+            mining_days = mining_days or 0
+
             remaining = 86400 - (now - (last_mined or 0))
 
             if remaining > 0:
@@ -205,21 +221,37 @@ def mine_points(request: Request):
                     detail=f"Mining available in {int(remaining)} seconds"
                 )
 
+            if mining_days >= 15:
+                raise HTTPException(
+                    status_code=403,
+                    detail="15-day mining campaign completed"
+                )
+
             new_balance = balance + 100
+            new_mining_days = mining_days + 1
 
             db.execute(
                 """
                 UPDATE users
-                SET balance = %s, last_mined = %s
+                SET balance = %s,
+                    last_mined = %s,
+                    mining_days = %s
                 WHERE user_id = %s
                 """,
-                (new_balance, now, user_id)
+                (
+                    new_balance,
+                    now,
+                    new_mining_days,
+                    user_id
+                )
             )
 
         return {
             "success": True,
             "reward": 100,
             "balance": new_balance,
+            "mining_days": new_mining_days,
+            "total_mining_days": 15,
             "message": "Mining successful!"
         }
 
