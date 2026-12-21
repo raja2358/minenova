@@ -32,7 +32,7 @@ app.add_middleware(
         "http://127.0.0.1:5500"
     ],
     allow_credentials=False,
-    allow_methods=["GET"],
+    allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
 
@@ -170,3 +170,61 @@ def get_my_account(request: Request):
         "username": user[1],
         "balance": user[2]
     }
+@app.post("/mine")
+def mine_points(request: Request):
+    init_data = request.headers.get("X-Telegram-Init-Data")
+    telegram_user = verify_telegram_data(init_data)
+    user_id = telegram_user.get("id")
+
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Invalid Telegram user")
+
+    now = time.time()
+
+    try:
+        with get_db() as db:
+            user = db.execute(
+                """
+                SELECT balance, last_mined
+                FROM users
+                WHERE user_id = %s
+                FOR UPDATE
+                """,
+                (user_id,)
+            ).fetchone()
+
+            if user is None:
+                raise HTTPException(status_code=404, detail="User not found")
+
+            balance, last_mined = user
+            remaining = 86400 - (now - (last_mined or 0))
+
+            if remaining > 0:
+                raise HTTPException(
+                    status_code=429,
+                    detail=f"Mining available in {int(remaining)} seconds"
+                )
+
+            new_balance = balance + 100
+
+            db.execute(
+                """
+                UPDATE users
+                SET balance = %s, last_mined = %s
+                WHERE user_id = %s
+                """,
+                (new_balance, now, user_id)
+            )
+
+        return {
+            "success": True,
+            "reward": 100,
+            "balance": new_balance,
+            "message": "Mining successful!"
+        }
+
+    except psycopg.Error:
+        raise HTTPException(
+            status_code=503,
+            detail="Database temporarily unavailable"
+        )
