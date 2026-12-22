@@ -1,4 +1,3 @@
-
 import os
 import hmac
 import hashlib
@@ -217,7 +216,7 @@ def check_telegram_membership(user_id: int, target: str):
         return False
 
 
-# ---------------- REQUEST MODEL ----------------
+# ---------------- REQUEST MODELS ----------------
 
 class TaskCreate(BaseModel):
     title: str = Field(min_length=2, max_length=150)
@@ -226,6 +225,7 @@ class TaskCreate(BaseModel):
     target: str = ""
     reward: int = Field(gt=0, le=100000)
 
+
 # ---------------- WALLET MODEL ----------------
 
 class WalletUpdate(BaseModel):
@@ -233,6 +233,8 @@ class WalletUpdate(BaseModel):
         min_length=42,
         max_length=42
     )
+
+
 # ---------------- HOME ----------------
 
 @app.get("/")
@@ -339,6 +341,99 @@ def get_my_referrals(request: Request):
             status_code=503,
             detail="Database temporarily unavailable"
         )
+
+
+# ---------------- WALLET API ----------------
+
+@app.get("/wallet")
+def get_wallet(request: Request):
+    user_id = get_telegram_user(request)
+
+    try:
+        with get_db() as db:
+            user = db.execute(
+                """
+                SELECT wallet_address
+                FROM users
+                WHERE user_id = %s
+                """,
+                (user_id,)
+            ).fetchone()
+
+        if user is None:
+            raise HTTPException(
+                status_code=404,
+                detail="User not found"
+            )
+
+        return {
+            "success": True,
+            "wallet_address": user[0] or ""
+        }
+
+    except HTTPException:
+        raise
+
+    except psycopg.Error:
+        raise HTTPException(
+            status_code=503,
+            detail="Database temporarily unavailable"
+        )
+
+
+@app.post("/wallet")
+def save_wallet(wallet_data: WalletUpdate, request: Request):
+    user_id = get_telegram_user(request)
+
+    address = wallet_data.wallet_address.strip()
+
+    # Validate BNB Chain public wallet address format
+    if (
+        len(address) != 42
+        or not address.startswith("0x")
+        or any(
+            char not in "0123456789abcdefABCDEF"
+            for char in address[2:]
+        )
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid wallet address. Enter a valid 0x address."
+        )
+
+    try:
+        with get_db() as db:
+            result = db.execute(
+                """
+                UPDATE users
+                SET wallet_address = %s
+                WHERE user_id = %s
+                RETURNING wallet_address
+                """,
+                (address, user_id)
+            ).fetchone()
+
+        if result is None:
+            raise HTTPException(
+                status_code=404,
+                detail="User not found"
+            )
+
+        return {
+            "success": True,
+            "wallet_address": result[0],
+            "message": "Wallet address saved successfully!"
+        }
+
+    except HTTPException:
+        raise
+
+    except psycopg.Error:
+        raise HTTPException(
+            status_code=503,
+            detail="Database temporarily unavailable"
+        )
+
 
 # ---------------- MINING ----------------
 
