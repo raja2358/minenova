@@ -1,79 +1,55 @@
-```html
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>MineNova | Mining App</title>
-
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 
 <style>
 *{box-sizing:border-box}
-body{
- margin:0;background:#090b12;color:#f5f1e7;
- font-family:Arial,sans-serif;
-}
+body{margin:0;background:#090b12;color:#f5f1e7;font-family:Arial,sans-serif}
 .app{max-width:480px;margin:auto;min-height:100vh;padding:22px 18px 95px}
 header{display:flex;justify-content:space-between;align-items:center}
 .logo{font-size:23px;font-weight:800;color:#e8bd62}
 .tag{font-size:11px;color:#aaa;background:#191c27;padding:8px 12px;border-radius:20px}
 .welcome{margin-top:32px;color:#aaa;font-size:14px}
 h1{font-size:27px;margin:8px 0}
-.balance{
- margin-top:22px;padding:25px;border-radius:22px;
- background:linear-gradient(135deg,#292216,#11131c);
- border:1px solid #65502d;
-}
+.balance{margin-top:22px;padding:25px;border-radius:22px;background:linear-gradient(135deg,#292216,#11131c);border:1px solid #65502d}
 .small{font-size:13px;color:#b9ae98}
 .amount{font-size:35px;font-weight:800;margin:12px 0;color:#f3cf7c}
 .coin-area{text-align:center;margin:30px 0 20px}
-.coin{
- width:150px;height:150px;border-radius:50%;margin:auto;
- display:flex;align-items:center;justify-content:center;
- font-size:58px;font-weight:bold;color:#211708;
- background:radial-gradient(circle at 35% 30%,#fff0b0,#dba638 55%,#76501c);
- box-shadow:0 0 45px #dba63844;
- border:5px solid #f4d68d;
-}
-.mine-btn{
- margin-top:25px;width:100%;padding:17px;border:0;
- border-radius:14px;background:#e5b957;color:#17120a;
- font-size:17px;font-weight:bold;cursor:pointer;
-}
-.mine-btn:disabled{opacity:.6;cursor:not-allowed}
+.coin{width:150px;height:150px;border-radius:50%;margin:auto;display:flex;align-items:center;justify-content:center;font-size:58px;font-weight:bold;color:#211708;background:radial-gradient(circle at 35% 30%,#fff0b0,#dba638 55%,#76501c);box-shadow:0 0 45px #dba63844;border:5px solid #f4d68d}
+.mine-btn,.primary{margin-top:15px;width:100%;padding:15px;border:0;border-radius:12px;background:#e5b957;color:#17120a;font-size:16px;font-weight:bold;cursor:pointer}
+button:disabled{opacity:.6;cursor:not-allowed}
 .note{text-align:center;color:#999;font-size:12px;margin-top:12px}
 .section{margin-top:28px}
 .section h2{font-size:18px}
 .stats{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.stat{
- background:#151925;border:1px solid #292d39;
- border-radius:15px;padding:17px;
-}
+.stat{background:#151925;border:1px solid #292d39;border-radius:15px;padding:17px}
 .stat strong{display:block;font-size:21px;color:#edc56f;margin-top:8px}
 .stat span{font-size:12px;color:#aaa}
-nav{
- position:fixed;bottom:0;left:50%;transform:translateX(-50%);
- width:100%;max-width:480px;background:#11141e;
- border-top:1px solid #292d39;
- display:flex;justify-content:space-around;padding:13px 5px;
-}
-nav button{
- border:0;background:none;color:#aaa;font-size:12px;
- cursor:pointer;padding:8px;
-}
+nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:480px;background:#11141e;border-top:1px solid #292d39;display:flex;justify-content:space-around;padding:13px 5px}
+nav button{border:0;background:none;color:#aaa;font-size:12px;cursor:pointer;padding:8px}
 nav button.active{color:#efc66e}
 .page{display:none}
 .page.active{display:block}
-.card{
- background:#151925;border:1px solid #292d39;
- border-radius:15px;padding:18px;margin-top:14px;
-}
+.card{background:#151925;border:1px solid #292d39;border-radius:15px;padding:18px;margin-top:14px}
 .card p{color:#aaa;font-size:13px;line-height:1.5}
-input{
- width:100%;padding:14px;border-radius:10px;
- border:1px solid #444;background:#0c0f17;color:white;margin-top:12px
-}
+input,select,textarea{width:100%;padding:13px;border-radius:10px;border:1px solid #444;background:#0c0f17;color:white;margin-top:10px;font-size:14px}
+textarea{min-height:75px;resize:vertical}
+.task-title{font-size:16px;font-weight:bold;color:#f3cf7c}
+.task-reward{color:#e8bd62;font-weight:bold;margin-top:10px}
+.task-status{font-size:12px;color:#aaa;margin-top:8px}
+.secondary{width:100%;padding:12px;margin-top:10px;border:1px solid #65502d;border-radius:10px;background:#252019;color:#f3cf7c;font-weight:bold}
+.admin-card{border-color:#806438}
+.hidden{display:none!important}
+.message{font-size:13px;color:#e8bd62;margin-top:12px;line-height:1.5}
+.row-actions{display:flex;gap:8px}
+.row-actions button{flex:1}
+.approve{background:#245b3c;color:#fff;border:0;border-radius:9px;padding:10px}
+.reject{background:#713333;color:#fff;border:0;border-radius:9px;padding:10px}
 </style>
 </head>
 
@@ -85,6 +61,7 @@ input{
  <div class="tag">BSC NETWORK</div>
 </header>
 
+<!-- HOME -->
 <div class="page active" id="home">
  <div class="welcome">WELCOME TO MINENOVA</div>
  <h1>Your Mining Dashboard</h1>
@@ -97,43 +74,32 @@ input{
 
  <div class="coin-area">
   <div class="coin">N</div>
-  <button class="mine-btn" id="mineButton" onclick="showMiningMessage()">
-   ✦ START MINING
-  </button>
+  <button class="mine-btn" id="mineButton" onclick="minePoints()">✦ START MINING</button>
   <div class="note">Earn 100 PTS every 24 hours.</div>
  </div>
 
  <div class="section">
   <h2>Your Overview</h2>
   <div class="stats">
-   <div class="stat">
-    <span>Mining Days</span>
-    <strong id="miningDays">0 / 15</strong>
-   </div>
-   <div class="stat">
-    <span>Referral Points</span>
-    <strong>0 PTS</strong>
-   </div>
-   <div class="stat">
-    <span>Daily Reward</span>
-    <strong>100 PTS</strong>
-   </div>
-   <div class="stat">
-    <span>Campaign</span>
-    <strong>15 Days</strong>
-   </div>
+   <div class="stat"><span>Mining Days</span><strong id="miningDays">0 / 15</strong></div>
+   <div class="stat"><span>Referral Points</span><strong>0 PTS</strong></div>
+   <div class="stat"><span>Daily Reward</span><strong>100 PTS</strong></div>
+   <div class="stat"><span>Campaign</span><strong>15 Days</strong></div>
   </div>
  </div>
 </div>
 
+<!-- TASKS -->
 <div class="page" id="tasks">
- <h1>Tasks</h1>
- <div class="card">
-  <h3>Complete Campaign Tasks</h3>
-  <p>Verified tasks and rewards will be shown here.</p>
+ <h1>Campaign Tasks</h1>
+ <p style="color:#aaa;font-size:13px">Complete tasks and earn extra MineNova points.</p>
+ <div id="taskList">
+  <div class="card">Loading tasks...</div>
  </div>
+ <div id="taskMessage" class="message"></div>
 </div>
 
+<!-- REFERRAL -->
 <div class="page" id="refer">
  <h1>Invite Friends</h1>
  <div class="card">
@@ -142,6 +108,7 @@ input{
  </div>
 </div>
 
+<!-- WALLET -->
 <div class="page" id="wallet">
  <h1>Your Wallet</h1>
  <div class="card">
@@ -152,31 +119,87 @@ input{
  </div>
 </div>
 
+<!-- ADMIN -->
+<div class="page" id="admin">
+ <h1>Admin Panel</h1>
+
+ <div class="card admin-card">
+  <h3>Create New Task</h3>
+
+  <input id="newTaskTitle" placeholder="Task title">
+
+  <textarea id="newTaskDescription" placeholder="Task description"></textarea>
+
+  <select id="newTaskType">
+   <option value="telegram_channel">Telegram Channel Join</option>
+   <option value="telegram_community">Telegram Community Join</option>
+   <option value="daily_checkin">Daily Check-in</option>
+   <option value="youtube">YouTube Task (manual approval)</option>
+   <option value="instagram">Instagram Task (manual approval)</option>
+  </select>
+
+  <input id="newTaskTarget" placeholder="Channel username or task link">
+
+  <input id="newTaskReward" type="number" min="1" max="100000" value="100" placeholder="Reward PTS">
+
+  <button class="primary" id="createTaskButton" onclick="createTask()">CREATE TASK</button>
+  <div id="adminMessage" class="message"></div>
+ </div>
+
+ <div class="card admin-card">
+  <h3>Pending Submissions</h3>
+  <input id="submissionTaskId" type="number" min="1" placeholder="Enter Task ID">
+  <button class="secondary" onclick="loadSubmissions()">LOAD SUBMISSIONS</button>
+  <div id="submissionList"></div>
+ </div>
+</div>
+
 <nav>
  <button class="active" onclick="showPage('home',this)">⌂<br>Home</button>
  <button onclick="showPage('tasks',this)">▤<br>Tasks</button>
  <button onclick="showPage('refer',this)">♧<br>Refer</button>
  <button onclick="showPage('wallet',this)">◈<br>Wallet</button>
+ <button id="adminNav" class="hidden" onclick="showPage('admin',this)">⚙<br>Admin</button>
 </nav>
 
 </div>
 
 <script>
+const API_BASE = "https://minenova.onrender.com";
+
+/*
+  Paste the SAME numeric Telegram user ID here
+  that you saved as ADMIN_USER_ID in your .env file.
+  This only controls the Admin button's visibility.
+  Backend still verifies admin access independently.
+*/
+const ADMIN_USER_ID = "1041037250";
+
+const tg = window.Telegram?.WebApp;
+
+function authHeaders(){
+ if(!tg || !tg.initData) throw new Error("Please open MineNova inside Telegram.");
+ return {
+  "X-Telegram-Init-Data":tg.initData,
+  "Content-Type":"application/json"
+ };
+}
+
 function showPage(id,button){
- document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
- document.getElementById(id).classList.add('active');
- document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
- button.classList.add('active');
+ document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));
+ document.getElementById(id).classList.add("active");
+ document.querySelectorAll("nav button").forEach(b=>b.classList.remove("active"));
+ button.classList.add("active");
+
+ if(id==="tasks")loadTasks();
 }
 
 async function loadBalance(){
  const balanceElement=document.getElementById("balanceAmount");
  const miningDaysElement=document.getElementById("miningDays");
- const tg=window.Telegram?.WebApp;
 
  if(!tg || !tg.initData){
   balanceElement.textContent="Open inside Telegram";
-  miningDaysElement.textContent="0 / 15";
   return;
  }
 
@@ -184,80 +207,276 @@ async function loadBalance(){
  tg.expand();
 
  try{
-  const response=await fetch(
-   "https://minenova.onrender.com/me",
-   {
-    method:"GET",
-    headers:{
-     "X-Telegram-Init-Data":tg.initData
-    }
-   }
-  );
-
-  if(!response.ok){
-   throw new Error("Account verification failed");
-  }
-
+  const response=await fetch(API_BASE+"/me",{headers:authHeaders()});
   const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||"Account verification failed");
 
-  balanceElement.textContent=
-   Number(data.balance).toLocaleString("en-IN")+" PTS";
-
-  miningDaysElement.textContent=
-   (Number(data.mining_days)||0)+" / 15";
-
+  balanceElement.textContent=Number(data.balance).toLocaleString("en-IN")+" PTS";
+  miningDaysElement.textContent=(Number(data.mining_days)||0)+" / 15";
  }catch(error){
   balanceElement.textContent="Balance unavailable";
-  console.error("MineNova API:",error);
+  console.error(error);
  }
 }
 
-async function showMiningMessage(){
- const tg=window.Telegram?.WebApp;
+async function minePoints(){
  const button=document.getElementById("mineButton");
-
- if(!tg || !tg.initData){
-  alert("Please open MineNova inside Telegram.");
-  return;
- }
-
  if(button.disabled)return;
 
  button.disabled=true;
  button.textContent="MINING...";
 
  try{
-  const response=await fetch(
-   "https://minenova.onrender.com/mine",
-   {
-    method:"POST",
-    headers:{
-     "X-Telegram-Init-Data":tg.initData
-    }
-   }
-  );
+  const response=await fetch(API_BASE+"/mine",{
+   method:"POST",
+   headers:authHeaders()
+  });
 
   const data=await response.json();
-
-  if(!response.ok){
-   throw new Error(data.detail || "Mining failed");
-  }
+  if(!response.ok)throw new Error(data.detail||"Mining failed");
 
   await loadBalance();
-
-  alert(
-   "Mining successful!\n" +
-   "Reward: 100 PTS\n" +
-   "Mining Days: " + data.mining_days + " / 15"
-  );
-
+  alert("Mining successful!\nReward: 100 PTS\nMining Days: "+data.mining_days+" / 15");
  }catch(error){
   alert(error.message);
-  console.error("MineNova Mining:",error);
-
  }finally{
   button.disabled=false;
   button.textContent="✦ START MINING";
+ }
+}
+
+async function loadTasks(){
+ const list=document.getElementById("taskList");
+ list.innerHTML='<div class="card">Loading tasks...</div>';
+
+ try{
+  const response=await fetch(API_BASE+"/tasks",{headers:authHeaders()});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||"Could not load tasks");
+
+  if(!data.tasks || data.tasks.length===0){
+   list.innerHTML='<div class="card"><h3>No tasks available yet</h3><p>New campaign tasks will appear here.</p></div>';
+   return;
+  }
+
+  list.innerHTML="";
+
+  data.tasks.forEach(task=>{
+   const card=document.createElement("div");
+   card.className="card";
+
+   const title=document.createElement("div");
+   title.className="task-title";
+   title.textContent=task.title;
+
+   const description=document.createElement("p");
+   description.textContent=task.description||"Complete this task to earn points.";
+
+   const reward=document.createElement("div");
+   reward.className="task-reward";
+   reward.textContent="Reward: "+task.reward+" PTS";
+
+   const status=document.createElement("div");
+   status.className="task-status";
+   status.textContent="Status: "+task.status.replaceAll("_"," ");
+
+   card.append(title,description,reward,status);
+
+   if(task.status==="approved"){
+    const done=document.createElement("button");
+    done.className="secondary";
+    done.textContent="COMPLETED";
+    done.disabled=true;
+    card.append(done);
+   }else if(task.status==="pending"){
+    const pending=document.createElement("button");
+    pending.className="secondary";
+    pending.textContent="PENDING APPROVAL";
+    pending.disabled=true;
+    card.append(pending);
+   }else{
+    if(task.task_type==="telegram_channel" || task.task_type==="telegram_community" || task.task_type==="youtube" || task.task_type==="instagram"){
+     const open=document.createElement("button");
+     open.className="secondary";
+     open.textContent="OPEN TASK";
+     open.onclick=()=>window.open(task.target,"_blank");
+     card.append(open);
+    }
+
+    const claim=document.createElement("button");
+    claim.className="primary";
+    claim.textContent=task.task_type==="daily_checkin"?"CLAIM DAILY REWARD":"VERIFY & CLAIM";
+    claim.onclick=()=>claimTask(task.id,claim);
+    card.append(claim);
+   }
+
+   list.append(card);
+  });
+
+ }catch(error){
+  list.innerHTML='<div class="card">Unable to load tasks: '+escapeHtml(error.message)+'</div>';
+ }
+}
+
+function escapeHtml(value){
+ return String(value).replace(/[&<>"']/g,c=>({
+  "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+ }[c]));
+}
+
+async function claimTask(taskId,button){
+ button.disabled=true;
+ button.textContent="VERIFYING...";
+
+ try{
+  const response=await fetch(API_BASE+"/tasks/"+taskId+"/claim",{
+   method:"POST",
+   headers:authHeaders()
+  });
+
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||"Task claim failed");
+
+  document.getElementById("taskMessage").textContent=data.message;
+  await loadTasks();
+  await loadBalance();
+
+  alert(data.message+(data.reward?"\nReward: "+data.reward+" PTS":""));
+ }catch(error){
+  document.getElementById("taskMessage").textContent=error.message;
+  button.disabled=false;
+  button.textContent="VERIFY & CLAIM";
+ }
+}
+
+async function createTask(){
+ const button=document.getElementById("createTaskButton");
+ const message=document.getElementById("adminMessage");
+
+ const task={
+  title:document.getElementById("newTaskTitle").value.trim(),
+  description:document.getElementById("newTaskDescription").value.trim(),
+  task_type:document.getElementById("newTaskType").value,
+  target:document.getElementById("newTaskTarget").value.trim(),
+  reward:Number(document.getElementById("newTaskReward").value)
+ };
+
+ if(!task.title || !task.reward){
+  message.textContent="Please enter task title and reward.";
+  return;
+ }
+
+ if(["telegram_channel","telegram_community","youtube","instagram"].includes(task.task_type)&&!task.target){
+  message.textContent="Please enter the channel username or task link.";
+  return;
+ }
+
+ button.disabled=true;
+ button.textContent="CREATING...";
+
+ try{
+  const response=await fetch(API_BASE+"/admin/tasks",{
+   method:"POST",
+   headers:authHeaders(),
+   body:JSON.stringify(task)
+  });
+
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||"Task creation failed");
+
+  message.textContent="Task created successfully. Task ID: "+data.task_id;
+  document.getElementById("newTaskTitle").value="";
+  document.getElementById("newTaskDescription").value="";
+  document.getElementById("newTaskTarget").value="";
+ }catch(error){
+  message.textContent=error.message;
+ }finally{
+  button.disabled=false;
+  button.textContent="CREATE TASK";
+ }
+}
+
+async function loadSubmissions(){
+ const taskId=document.getElementById("submissionTaskId").value;
+ const list=document.getElementById("submissionList");
+
+ if(!taskId){
+  list.textContent="Enter a Task ID first.";
+  return;
+ }
+
+ list.textContent="Loading...";
+
+ try{
+  const response=await fetch(API_BASE+"/admin/tasks/"+taskId+"/submissions",{
+   headers:authHeaders()
+  });
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||"Could not load submissions");
+
+  list.innerHTML="";
+
+  if(!data.submissions.length){
+   list.textContent="No pending submissions.";
+   return;
+  }
+
+  data.submissions.forEach(item=>{
+   const card=document.createElement("div");
+   card.className="card";
+
+   const info=document.createElement("p");
+   info.textContent="Member: "+(item.username||"No username")+" | ID: "+item.user_id;
+
+   const actions=document.createElement("div");
+   actions.className="row-actions";
+
+   const approve=document.createElement("button");
+   approve.className="approve";
+   approve.textContent="APPROVE";
+   approve.onclick=()=>reviewSubmission(taskId,item.user_id,"approve");
+
+   const reject=document.createElement("button");
+   reject.className="reject";
+   reject.textContent="REJECT";
+   reject.onclick=()=>reviewSubmission(taskId,item.user_id,"reject");
+
+   actions.append(approve,reject);
+   card.append(info,actions);
+   list.append(card);
+  });
+
+ }catch(error){
+  list.textContent=error.message;
+ }
+}
+
+async function reviewSubmission(taskId,memberId,action){
+ if(!confirm("Are you sure you want to "+action+" this submission?"))return;
+
+ try{
+  const response=await fetch(
+   API_BASE+"/admin/tasks/"+taskId+"/submissions/"+memberId+"/"+action,
+   {method:"POST",headers:authHeaders()}
+  );
+
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||"Action failed");
+
+  alert(data.message);
+  loadSubmissions();
+ }catch(error){
+  alert(error.message);
+ }
+}
+
+// Show Admin navigation only to the configured Telegram account.
+// Backend independently enforces admin access.
+if(tg && tg.initDataUnsafe && tg.initDataUnsafe.user){
+ const currentUserId=String(tg.initDataUnsafe.user.id);
+ if(ADMIN_USER_ID!=="PASTE_YOUR_NUMERIC_TELEGRAM_ID_HERE" &&
+    currentUserId===ADMIN_USER_ID){
+  document.getElementById("adminNav").classList.remove("hidden");
  }
 }
 
@@ -265,4 +484,3 @@ loadBalance();
 </script>
 </body>
 </html>
-```
