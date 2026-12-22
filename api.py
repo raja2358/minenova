@@ -272,6 +272,68 @@ def get_my_account(request: Request):
     }
 
 
+# ---------------- REFERRAL DASHBOARD ----------------
+
+@app.get("/referrals")
+def get_my_referrals(request: Request):
+    user_id = get_telegram_user(request)
+
+    try:
+        with get_db() as db:
+
+            user = db.execute(
+                """
+                SELECT user_id
+                FROM users
+                WHERE user_id = %s
+                """,
+                (user_id,)
+            ).fetchone()
+
+            if user is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail="User not found"
+                )
+
+            referral_rows = db.execute(
+                """
+                SELECT user_id, username
+                FROM users
+                WHERE referred_by = %s
+                ORDER BY user_id DESC
+                """,
+                (user_id,)
+            ).fetchall()
+
+        referral_count = len(referral_rows)
+
+        return {
+            "success": True,
+            "referral_count": referral_count,
+            "referral_reward": 100,
+            "total_referral_rewards": referral_count * 100,
+            "referral_link": (
+                f"https://t.me/MineNova_OfficialBot?start=ref_{user_id}"
+            ),
+            "referrals": [
+                {
+                    "username": row[1] or "Telegram User",
+                    "user_id": row[0]
+                }
+                for row in referral_rows
+            ]
+        }
+
+    except HTTPException:
+        raise
+
+    except psycopg.Error:
+        raise HTTPException(
+            status_code=503,
+            detail="Database temporarily unavailable"
+        )
+
 # ---------------- MINING ----------------
 
 @app.post("/mine")
