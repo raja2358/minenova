@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -59,6 +58,9 @@ textarea{min-height:75px;resize:vertical}
 .referral-person{padding:12px 0;border-bottom:1px solid #292d39;font-size:13px;color:#eee}
 .referral-person:last-child{border-bottom:0}
 .referral-empty{color:#aaa;font-size:13px;padding:10px 0}
+
+/* WALLET */
+.wallet-address{word-break:break-all;color:#f3cf7c;font-size:13px;line-height:1.6;margin-top:10px}
 </style>
 </head>
 
@@ -149,11 +151,44 @@ textarea{min-height:75px;resize:vertical}
 <!-- WALLET -->
 <div class="page" id="wallet">
  <h1>Your Wallet</h1>
+
  <div class="card">
   <h3>BNB Chain Wallet</h3>
-  <p>Enter your public wallet address only. Never enter your seed phrase or private key.</p>
-  <input placeholder="0x... public wallet address">
-  <p>Wallet connection will be added securely in the next development stage.</p>
+
+  <p>
+   Enter your BNB Chain public wallet address.
+   Only your public wallet address is required.
+  </p>
+
+  <input
+   id="walletAddressInput"
+   type="text"
+   placeholder="0x... Enter your wallet address"
+   autocomplete="off"
+   spellcheck="false"
+  >
+
+  <button
+   class="primary"
+   id="saveWalletButton"
+   onclick="saveWallet()"
+  >
+   SAVE WALLET
+  </button>
+
+  <div id="walletMessage" class="message"></div>
+ </div>
+
+ <div class="card">
+  <h3>Saved Wallet Address</h3>
+
+  <div id="savedWalletAddress" class="wallet-address">
+   No wallet address saved yet.
+  </div>
+
+  <p>
+   Never share your private key or seed phrase with anyone.
+  </p>
  </div>
 </div>
 
@@ -209,224 +244,361 @@ const ADMIN_USER_ID = "1041037250";
 
 const tg = window.Telegram?.WebApp;
 
+
 function authHeaders(){
- if(!tg || !tg.initData) throw new Error("Please open MineNova inside Telegram.");
+
+ if(!tg || !tg.initData){
+  throw new Error("Please open MineNova inside Telegram.");
+ }
+
  return {
   "X-Telegram-Init-Data":tg.initData,
   "Content-Type":"application/json"
  };
+
 }
 
+
 function showPage(id,button){
+
  document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));
+
  document.getElementById(id).classList.add("active");
+
  document.querySelectorAll("nav button").forEach(b=>b.classList.remove("active"));
+
  button.classList.add("active");
 
  if(id==="tasks")loadTasks();
+
  if(id==="refer")loadReferrals();
+
+ if(id==="wallet")loadWallet();
+
 }
 
+
 async function loadBalance(){
+
  const balanceElement=document.getElementById("balanceAmount");
+
  const miningDaysElement=document.getElementById("miningDays");
 
  if(!tg || !tg.initData){
+
   balanceElement.textContent="Open inside Telegram";
+
   return;
+
  }
 
  tg.ready();
+
  tg.expand();
 
  try{
+
   const response=await fetch(API_BASE+"/me",{headers:authHeaders()});
+
   const data=await response.json();
+
   if(!response.ok)throw new Error(data.detail||"Account verification failed");
 
   balanceElement.textContent=Number(data.balance).toLocaleString("en-IN")+" PTS";
+
   miningDaysElement.textContent=(Number(data.mining_days)||0)+" / 15";
+
  }catch(error){
+
   balanceElement.textContent="Balance unavailable";
+
   console.error(error);
+
  }
+
 }
 
+
 async function minePoints(){
+
  const button=document.getElementById("mineButton");
+
  if(button.disabled)return;
 
  button.disabled=true;
+
  button.textContent="MINING...";
 
  try{
+
   const response=await fetch(API_BASE+"/mine",{
    method:"POST",
    headers:authHeaders()
   });
 
   const data=await response.json();
+
   if(!response.ok)throw new Error(data.detail||"Mining failed");
 
   await loadBalance();
+
   alert("Mining successful!\nReward: 100 PTS\nMining Days: "+data.mining_days+" / 15");
+
  }catch(error){
+
   alert(error.message);
+
  }finally{
+
   button.disabled=false;
+
   button.textContent="✦ START MINING";
+
  }
+
 }
 
+
 async function loadTasks(){
+
  const list=document.getElementById("taskList");
+
  list.innerHTML='<div class="card">Loading tasks...</div>';
 
  try{
+
   const response=await fetch(API_BASE+"/tasks",{headers:authHeaders()});
+
   const data=await response.json();
+
   if(!response.ok)throw new Error(data.detail||"Could not load tasks");
 
   if(!data.tasks || data.tasks.length===0){
+
    list.innerHTML='<div class="card"><h3>No tasks available yet</h3><p>New campaign tasks will appear here.</p></div>';
+
    return;
+
   }
 
   list.innerHTML="";
 
   data.tasks.forEach(task=>{
+
    const card=document.createElement("div");
+
    card.className="card";
 
    const title=document.createElement("div");
+
    title.className="task-title";
+
    title.textContent=task.title;
 
    const description=document.createElement("p");
+
    description.textContent=task.description||"Complete this task to earn points.";
 
    const reward=document.createElement("div");
+
    reward.className="task-reward";
+
    reward.textContent="Reward: "+task.reward+" PTS";
 
    const status=document.createElement("div");
+
    status.className="task-status";
+
    status.textContent="Status: "+task.status.replaceAll("_"," ");
 
    card.append(title,description,reward,status);
 
    if(task.status==="approved"){
+
     const done=document.createElement("button");
+
     done.className="secondary";
+
     done.textContent="COMPLETED";
+
     done.disabled=true;
+
     card.append(done);
+
    }else if(task.status==="pending"){
+
     const pending=document.createElement("button");
+
     pending.className="secondary";
+
     pending.textContent="PENDING APPROVAL";
+
     pending.disabled=true;
+
     card.append(pending);
+
    }else{
+
     if(task.task_type==="telegram_channel" || task.task_type==="telegram_community" || task.task_type==="youtube" || task.task_type==="instagram"){
+
      const open=document.createElement("button");
+
      open.className="secondary";
+
      open.textContent="OPEN TASK";
 
-     // Convert @username into a valid Telegram URL.
      open.onclick=()=>{
+
       let link=String(task.target||"").trim();
 
       if(link.startsWith("@")){
+
        link="https://t.me/"+link.substring(1);
+
       }else if(link.startsWith("t.me/")){
+
        link="https://"+link;
+
       }else if(!/^https?:\/\//i.test(link)){
+
        link="https://"+link;
+
       }
 
       if(/^https:\/\/t\.me\//i.test(link)){
+
        if(tg && typeof tg.openTelegramLink==="function"){
+
         tg.openTelegramLink(link);
+
        }else{
+
         window.open(link,"_blank","noopener");
+
        }
+
       }else if(/^https:\/\//i.test(link)){
+
        if(tg && typeof tg.openLink==="function"){
+
         tg.openLink(link);
+
        }else{
+
         window.open(link,"_blank","noopener");
+
        }
+
       }else{
+
        alert("Invalid task link.");
+
       }
+
      };
 
      card.append(open);
+
     }
 
     const claim=document.createElement("button");
+
     claim.className="primary";
+
     claim.textContent=task.task_type==="daily_checkin"?"CLAIM DAILY REWARD":"VERIFY & CLAIM";
+
     claim.onclick=()=>claimTask(task.id,claim);
+
     card.append(claim);
+
    }
 
    list.append(card);
+
   });
 
  }catch(error){
+
   list.innerHTML='<div class="card">Unable to load tasks: '+escapeHtml(error.message)+'</div>';
+
  }
+
 }
 
+
 function escapeHtml(value){
+
  return String(value).replace(/[&<>"']/g,c=>({
   "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
  }[c]));
+
 }
 
+
 async function claimTask(taskId,button){
+
  button.disabled=true;
+
  button.textContent="VERIFYING...";
 
  try{
+
   const response=await fetch(API_BASE+"/tasks/"+taskId+"/claim",{
    method:"POST",
    headers:authHeaders()
   });
 
   const data=await response.json();
+
   if(!response.ok)throw new Error(data.detail||"Task claim failed");
 
   document.getElementById("taskMessage").textContent=data.message;
+
   await loadTasks();
+
   await loadBalance();
 
   alert(data.message+(data.reward?"\nReward: "+data.reward+" PTS":""));
+
  }catch(error){
+
   document.getElementById("taskMessage").textContent=error.message;
+
   button.disabled=false;
+
   button.textContent="VERIFY & CLAIM";
+
  }
+
 }
+
 
 /* REFERRAL DASHBOARD */
 
 async function loadReferrals(){
+
  const countElement=document.getElementById("referralCount");
+
  const rewardsElement=document.getElementById("referralRewards");
+
  const linkElement=document.getElementById("referralLink");
+
  const historyElement=document.getElementById("referralHistory");
+
  const messageElement=document.getElementById("referralMessage");
 
  countElement.textContent="Loading...";
+
  rewardsElement.textContent="Loading...";
+
  linkElement.textContent="Loading referral link...";
+
  historyElement.innerHTML='<div class="referral-empty">Loading referral history...</div>';
+
  messageElement.textContent="";
 
  try{
+
   const response=await fetch(API_BASE+"/referrals",{
    headers:authHeaders()
   });
@@ -434,13 +606,17 @@ async function loadReferrals(){
   const data=await response.json();
 
   if(!response.ok){
+
    throw new Error(data.detail||"Could not load referrals");
+
   }
 
   const count=Number(data.referral_count)||0;
+
   const rewards=Number(data.total_referral_rewards)||0;
 
   countElement.textContent=count;
+
   rewardsElement.textContent=rewards.toLocaleString("en-IN")+" PTS";
 
   document.getElementById("homeReferralPoints").textContent=
@@ -449,210 +625,481 @@ async function loadReferrals(){
   linkElement.textContent=data.referral_link||"Referral link unavailable";
 
   if(data.referrals && data.referrals.length>0){
+
    historyElement.innerHTML="";
 
    data.referrals.forEach((referral,index)=>{
+
     const person=document.createElement("div");
+
     person.className="referral-person";
 
     const name=document.createElement("span");
+
     name.textContent=(index+1)+". "+(referral.username||"Telegram User");
 
     person.append(name);
+
     historyElement.append(person);
+
    });
+
   }else{
+
    historyElement.innerHTML=
     '<div class="referral-empty">No successful referrals yet. Invite friends to get started!</div>';
+
   }
 
  }catch(error){
+
   countElement.textContent="—";
+
   rewardsElement.textContent="—";
+
   linkElement.textContent="Unable to load referral link.";
+
   historyElement.innerHTML=
    '<div class="referral-empty">'+escapeHtml(error.message)+'</div>';
+
   console.error("Referral error:",error);
+
  }
+
 }
 
+
 async function copyReferralLink(){
+
  const linkElement=document.getElementById("referralLink");
+
  const messageElement=document.getElementById("referralMessage");
+
  const button=document.getElementById("copyReferralButton");
 
  const link=linkElement.textContent.trim();
 
  if(!link || link==="Loading referral link..." || link==="Referral link unavailable" || link==="Unable to load referral link."){
+
   messageElement.textContent="Referral link is not available yet. Please try again.";
+
   return;
+
  }
 
  try{
+
   if(navigator.clipboard && window.isSecureContext){
+
    await navigator.clipboard.writeText(link);
+
   }else{
+
    const temp=document.createElement("textarea");
+
    temp.value=link;
+
    temp.style.position="fixed";
+
    temp.style.opacity="0";
+
    document.body.appendChild(temp);
+
    temp.select();
 
    const copied=document.execCommand("copy");
+
    document.body.removeChild(temp);
 
    if(!copied)throw new Error("Copy failed");
+
   }
 
   messageElement.textContent="Referral link copied successfully!";
+
   button.textContent="COPIED!";
 
   setTimeout(()=>{
+
    button.textContent="COPY REFERRAL LINK";
+
   },2000);
 
  }catch(error){
+
   messageElement.textContent="Could not copy automatically. Please copy the link manually.";
+
  }
+
 }
 
-async function createTask(){
- const button=document.getElementById("createTaskButton");
- const message=document.getElementById("adminMessage");
 
- const task={
-  title:document.getElementById("newTaskTitle").value.trim(),
-  description:document.getElementById("newTaskDescription").value.trim(),
-  task_type:document.getElementById("newTaskType").value,
-  target:document.getElementById("newTaskTarget").value.trim(),
-  reward:Number(document.getElementById("newTaskReward").value)
- };
+/* WALLET SYSTEM */
 
- if(!task.title || !task.reward){
-  message.textContent="Please enter task title and reward.";
-  return;
- }
+async function loadWallet(){
 
- if(["telegram_channel","telegram_community","youtube","instagram"].includes(task.task_type)&&!task.target){
-  message.textContent="Please enter the channel username or task link.";
-  return;
- }
+ const input=document.getElementById("walletAddressInput");
 
- button.disabled=true;
- button.textContent="CREATING...";
+ const saved=document.getElementById("savedWalletAddress");
+
+ const message=document.getElementById("walletMessage");
+
+ const button=document.getElementById("saveWalletButton");
+
+ message.textContent="";
+
+ saved.textContent="Loading wallet...";
 
  try{
-  const response=await fetch(API_BASE+"/admin/tasks",{
-   method:"POST",
-   headers:authHeaders(),
-   body:JSON.stringify(task)
+
+  const response=await fetch(API_BASE+"/wallet",{
+   method:"GET",
+   headers:authHeaders()
   });
 
   const data=await response.json();
+
+  if(!response.ok){
+
+   throw new Error(data.detail||"Could not load wallet");
+
+  }
+
+  const address=data.wallet_address||"";
+
+  input.value=address;
+
+  if(address){
+
+   saved.textContent=address;
+
+   button.textContent="UPDATE WALLET";
+
+  }else{
+
+   saved.textContent="No wallet address saved yet.";
+
+   button.textContent="SAVE WALLET";
+
+  }
+
+ }catch(error){
+
+  saved.textContent="Unable to load wallet.";
+
+  message.textContent=error.message;
+
+  console.error("Wallet loading error:",error);
+
+ }
+
+}
+
+
+async function saveWallet(){
+
+ const input=document.getElementById("walletAddressInput");
+
+ const saved=document.getElementById("savedWalletAddress");
+
+ const message=document.getElementById("walletMessage");
+
+ const button=document.getElementById("saveWalletButton");
+
+ const address=input.value.trim();
+
+ message.textContent="";
+
+ const walletPattern=/^0x[a-fA-F0-9]{40}$/;
+
+ if(!walletPattern.test(address)){
+
+  message.textContent=
+   "Invalid wallet address. Enter a valid 0x address.";
+
+  return;
+
+ }
+
+ button.disabled=true;
+
+ button.textContent="SAVING...";
+
+ try{
+
+  const response=await fetch(API_BASE+"/wallet",{
+
+   method:"POST",
+
+   headers:authHeaders(),
+
+   body:JSON.stringify({
+    wallet_address:address
+   })
+
+  });
+
+  const data=await response.json();
+
+  if(!response.ok){
+
+   throw new Error(data.detail||"Wallet save failed");
+
+  }
+
+  input.value=data.wallet_address;
+
+  saved.textContent=data.wallet_address;
+
+  message.textContent="Wallet address saved successfully!";
+
+  button.textContent="UPDATE WALLET";
+
+ }catch(error){
+
+  message.textContent=error.message;
+
+  console.error("Wallet save error:",error);
+
+ }finally{
+
+  button.disabled=false;
+
+  if(input.value.trim()){
+
+   button.textContent="UPDATE WALLET";
+
+  }else{
+
+   button.textContent="SAVE WALLET";
+
+  }
+
+ }
+
+}
+
+
+/* ADMIN FUNCTIONS */
+
+async function createTask(){
+
+ const button=document.getElementById("createTaskButton");
+
+ const message=document.getElementById("adminMessage");
+
+ const task={
+
+  title:document.getElementById("newTaskTitle").value.trim(),
+
+  description:document.getElementById("newTaskDescription").value.trim(),
+
+  task_type:document.getElementById("newTaskType").value,
+
+  target:document.getElementById("newTaskTarget").value.trim(),
+
+  reward:Number(document.getElementById("newTaskReward").value)
+
+ };
+
+ if(!task.title || !task.reward){
+
+  message.textContent="Please enter task title and reward.";
+
+  return;
+
+ }
+
+ if(["telegram_channel","telegram_community","youtube","instagram"].includes(task.task_type)&&!task.target){
+
+  message.textContent="Please enter the channel username or task link.";
+
+  return;
+
+ }
+
+ button.disabled=true;
+
+ button.textContent="CREATING...";
+
+ try{
+
+  const response=await fetch(API_BASE+"/admin/tasks",{
+
+   method:"POST",
+
+   headers:authHeaders(),
+
+   body:JSON.stringify(task)
+
+  });
+
+  const data=await response.json();
+
   if(!response.ok)throw new Error(data.detail||"Task creation failed");
 
   message.textContent="Task created successfully. Task ID: "+data.task_id;
+
   document.getElementById("newTaskTitle").value="";
+
   document.getElementById("newTaskDescription").value="";
+
   document.getElementById("newTaskTarget").value="";
+
  }catch(error){
+
   message.textContent=error.message;
+
  }finally{
+
   button.disabled=false;
+
   button.textContent="CREATE TASK";
+
  }
+
 }
 
+
 async function loadSubmissions(){
+
  const taskId=document.getElementById("submissionTaskId").value;
+
  const list=document.getElementById("submissionList");
 
  if(!taskId){
+
   list.textContent="Enter a Task ID first.";
+
   return;
+
  }
 
  list.textContent="Loading...";
 
  try{
+
   const response=await fetch(API_BASE+"/admin/tasks/"+taskId+"/submissions",{
+
    headers:authHeaders()
+
   });
 
   const data=await response.json();
+
   if(!response.ok)throw new Error(data.detail||"Could not load submissions");
 
   list.innerHTML="";
 
   if(!data.submissions.length){
+
    list.textContent="No pending submissions.";
+
    return;
+
   }
 
   data.submissions.forEach(item=>{
+
    const card=document.createElement("div");
+
    card.className="card";
 
    const info=document.createElement("p");
+
    info.textContent="Member: "+(item.username||"No username")+" | ID: "+item.user_id;
 
    const actions=document.createElement("div");
+
    actions.className="row-actions";
 
    const approve=document.createElement("button");
+
    approve.className="approve";
+
    approve.textContent="APPROVE";
+
    approve.onclick=()=>reviewSubmission(taskId,item.user_id,"approve");
 
    const reject=document.createElement("button");
+
    reject.className="reject";
+
    reject.textContent="REJECT";
+
    reject.onclick=()=>reviewSubmission(taskId,item.user_id,"reject");
 
    actions.append(approve,reject);
+
    card.append(info,actions);
+
    list.append(card);
+
   });
 
  }catch(error){
+
   list.textContent=error.message;
+
  }
+
 }
 
+
 async function reviewSubmission(taskId,memberId,action){
+
  if(!confirm("Are you sure you want to "+action+" this submission?"))return;
 
  try{
+
   const response=await fetch(
    API_BASE+"/admin/tasks/"+taskId+"/submissions/"+memberId+"/"+action,
    {method:"POST",headers:authHeaders()}
   );
 
   const data=await response.json();
+
   if(!response.ok)throw new Error(data.detail||"Action failed");
 
   alert(data.message);
+
   loadSubmissions();
+
  }catch(error){
+
   alert(error.message);
+
  }
+
 }
 
-// Show Admin navigation only to the configured Telegram account.
+
+/* ADMIN NAVIGATION */
+
 if(tg && tg.initDataUnsafe && tg.initDataUnsafe.user){
+
  const currentUserId=String(tg.initDataUnsafe.user.id);
+
  if(currentUserId===ADMIN_USER_ID){
+
   document.getElementById("adminNav").classList.remove("hidden");
+
  }
+
 }
+
 
 if(tg){
+
  tg.ready();
+
  tg.expand();
+
 }
 
+
 loadBalance();
+
 </script>
 </body>
 </html>
