@@ -226,7 +226,13 @@ class TaskCreate(BaseModel):
     target: str = ""
     reward: int = Field(gt=0, le=100000)
 
+# ---------------- WALLET MODEL ----------------
 
+class WalletUpdate(BaseModel):
+    wallet_address: str = Field(
+        min_length=42,
+        max_length=42
+    )
 # ---------------- HOME ----------------
 
 @app.get("/")
