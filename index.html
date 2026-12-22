@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -49,6 +50,15 @@ textarea{min-height:75px;resize:vertical}
 .row-actions button{flex:1}
 .approve{background:#245b3c;color:#fff;border:0;border-radius:9px;padding:10px}
 .reject{background:#713333;color:#fff;border:0;border-radius:9px;padding:10px}
+
+/* REFERRAL DASHBOARD */
+.referral-heading{color:#f3cf7c}
+.referral-link{word-break:break-all;color:#f3cf7c;font-size:13px;line-height:1.6;margin-top:10px}
+.referral-stat{background:linear-gradient(135deg,#292216,#151925);border:1px solid #65502d}
+.referral-stat strong{color:#f3cf7c}
+.referral-person{padding:12px 0;border-bottom:1px solid #292d39;font-size:13px;color:#eee}
+.referral-person:last-child{border-bottom:0}
+.referral-empty{color:#aaa;font-size:13px;padding:10px 0}
 </style>
 </head>
 
@@ -81,7 +91,7 @@ textarea{min-height:75px;resize:vertical}
   <h2>Your Overview</h2>
   <div class="stats">
    <div class="stat"><span>Mining Days</span><strong id="miningDays">0 / 15</strong></div>
-   <div class="stat"><span>Referral Points</span><strong>0 PTS</strong></div>
+   <div class="stat"><span>Referral Points</span><strong id="homeReferralPoints">0 PTS</strong></div>
    <div class="stat"><span>Daily Reward</span><strong>100 PTS</strong></div>
    <div class="stat"><span>Campaign</span><strong>15 Days</strong></div>
   </div>
@@ -100,10 +110,39 @@ textarea{min-height:75px;resize:vertical}
 
 <!-- REFERRAL -->
 <div class="page" id="refer">
- <h1>Invite Friends</h1>
+ <h1 class="referral-heading">Invite Friends</h1>
+
  <div class="card">
   <h3>Your Referral Program</h3>
-  <p>Invite friends using your personal referral link. Eligible referral rewards will be verified by the server.</p>
+  <p>Invite your friends to MineNova. You receive 100 PTS for each successful referral.</p>
+ </div>
+
+ <div class="section">
+  <div class="stats">
+   <div class="stat referral-stat">
+    <span>Successful Referrals</span>
+    <strong id="referralCount">0</strong>
+   </div>
+   <div class="stat referral-stat">
+    <span>Referral Rewards</span>
+    <strong id="referralRewards">0 PTS</strong>
+   </div>
+  </div>
+ </div>
+
+ <div class="card">
+  <h3>Your Personal Referral Link</h3>
+  <div class="referral-link" id="referralLink">Loading referral link...</div>
+  <button class="primary" id="copyReferralButton" onclick="copyReferralLink()">COPY REFERRAL LINK</button>
+  <div id="referralMessage" class="message"></div>
+ </div>
+
+ <div class="card">
+  <h3>Referral History</h3>
+  <p>Friends who joined MineNova using your referral link.</p>
+  <div id="referralHistory">
+   <div class="referral-empty">Loading referral history...</div>
+  </div>
  </div>
 </div>
 
@@ -185,6 +224,7 @@ function showPage(id,button){
  button.classList.add("active");
 
  if(id==="tasks")loadTasks();
+ if(id==="refer")loadReferrals();
 }
 
 async function loadBalance(){
@@ -293,7 +333,7 @@ async function loadTasks(){
      open.className="secondary";
      open.textContent="OPEN TASK";
 
-     // FIX: Convert @username into a valid Telegram URL.
+     // Convert @username into a valid Telegram URL.
      open.onclick=()=>{
       let link=String(task.target||"").trim();
 
@@ -371,6 +411,112 @@ async function claimTask(taskId,button){
  }
 }
 
+/* REFERRAL DASHBOARD */
+
+async function loadReferrals(){
+ const countElement=document.getElementById("referralCount");
+ const rewardsElement=document.getElementById("referralRewards");
+ const linkElement=document.getElementById("referralLink");
+ const historyElement=document.getElementById("referralHistory");
+ const messageElement=document.getElementById("referralMessage");
+
+ countElement.textContent="Loading...";
+ rewardsElement.textContent="Loading...";
+ linkElement.textContent="Loading referral link...";
+ historyElement.innerHTML='<div class="referral-empty">Loading referral history...</div>';
+ messageElement.textContent="";
+
+ try{
+  const response=await fetch(API_BASE+"/referrals",{
+   headers:authHeaders()
+  });
+
+  const data=await response.json();
+
+  if(!response.ok){
+   throw new Error(data.detail||"Could not load referrals");
+  }
+
+  const count=Number(data.referral_count)||0;
+  const rewards=Number(data.total_referral_rewards)||0;
+
+  countElement.textContent=count;
+  rewardsElement.textContent=rewards.toLocaleString("en-IN")+" PTS";
+
+  document.getElementById("homeReferralPoints").textContent=
+   rewards.toLocaleString("en-IN")+" PTS";
+
+  linkElement.textContent=data.referral_link||"Referral link unavailable";
+
+  if(data.referrals && data.referrals.length>0){
+   historyElement.innerHTML="";
+
+   data.referrals.forEach((referral,index)=>{
+    const person=document.createElement("div");
+    person.className="referral-person";
+
+    const name=document.createElement("span");
+    name.textContent=(index+1)+". "+(referral.username||"Telegram User");
+
+    person.append(name);
+    historyElement.append(person);
+   });
+  }else{
+   historyElement.innerHTML=
+    '<div class="referral-empty">No successful referrals yet. Invite friends to get started!</div>';
+  }
+
+ }catch(error){
+  countElement.textContent="—";
+  rewardsElement.textContent="—";
+  linkElement.textContent="Unable to load referral link.";
+  historyElement.innerHTML=
+   '<div class="referral-empty">'+escapeHtml(error.message)+'</div>';
+  console.error("Referral error:",error);
+ }
+}
+
+async function copyReferralLink(){
+ const linkElement=document.getElementById("referralLink");
+ const messageElement=document.getElementById("referralMessage");
+ const button=document.getElementById("copyReferralButton");
+
+ const link=linkElement.textContent.trim();
+
+ if(!link || link==="Loading referral link..." || link==="Referral link unavailable" || link==="Unable to load referral link."){
+  messageElement.textContent="Referral link is not available yet. Please try again.";
+  return;
+ }
+
+ try{
+  if(navigator.clipboard && window.isSecureContext){
+   await navigator.clipboard.writeText(link);
+  }else{
+   const temp=document.createElement("textarea");
+   temp.value=link;
+   temp.style.position="fixed";
+   temp.style.opacity="0";
+   document.body.appendChild(temp);
+   temp.select();
+
+   const copied=document.execCommand("copy");
+   document.body.removeChild(temp);
+
+   if(!copied)throw new Error("Copy failed");
+  }
+
+  messageElement.textContent="Referral link copied successfully!";
+  button.textContent="COPIED!";
+
+  setTimeout(()=>{
+   button.textContent="COPY REFERRAL LINK";
+  },2000);
+
+ }catch(error){
+  messageElement.textContent="Could not copy automatically. Please copy the link manually.";
+ }
+}
+
 async function createTask(){
  const button=document.getElementById("createTaskButton");
  const message=document.getElementById("adminMessage");
@@ -433,6 +579,7 @@ async function loadSubmissions(){
   const response=await fetch(API_BASE+"/admin/tasks/"+taskId+"/submissions",{
    headers:authHeaders()
   });
+
   const data=await response.json();
   if(!response.ok)throw new Error(data.detail||"Could not load submissions");
 
@@ -498,6 +645,11 @@ if(tg && tg.initDataUnsafe && tg.initDataUnsafe.user){
  if(currentUserId===ADMIN_USER_ID){
   document.getElementById("adminNav").classList.remove("hidden");
  }
+}
+
+if(tg){
+ tg.ready();
+ tg.expand();
 }
 
 loadBalance();
