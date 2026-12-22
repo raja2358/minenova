@@ -4,10 +4,13 @@ import hmac
 import hashlib
 import json
 import time
+import urllib.request
+import urllib.parse
 
 import psycopg
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
+from pydantic import BaseModel, Field
 from urllib.parse import parse_qsl
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -15,6 +18,7 @@ load_dotenv()
 
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 DATABASE_URL = os.getenv("DATABASE_URL")
+ADMIN_USER_ID = os.getenv("ADMIN_USER_ID")
 
 if not BOT_TOKEN:
     raise RuntimeError("BOT_TOKEN missing in .env")
@@ -41,6 +45,8 @@ def get_db():
     return psycopg.connect(DATABASE_URL)
 
 
+# ---------------- DATABASE ----------------
+
 def init_db():
     with get_db() as db:
         db.execute("""
@@ -60,11 +66,38 @@ def init_db():
             ADD COLUMN IF NOT EXISTS mining_days INTEGER DEFAULT 0
         """)
 
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS tasks (
+                id BIGSERIAL PRIMARY KEY,
+                title TEXT NOT NULL,
+                description TEXT DEFAULT '',
+                task_type TEXT NOT NULL,
+                target TEXT DEFAULT '',
+                reward INTEGER NOT NULL DEFAULT 0,
+                is_active BOOLEAN DEFAULT TRUE,
+                created_at DOUBLE PRECISION DEFAULT 0
+            )
+        """)
+
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS user_tasks (
+                id BIGSERIAL PRIMARY KEY,
+                user_id BIGINT NOT NULL REFERENCES users(user_id),
+                task_id BIGINT NOT NULL REFERENCES tasks(id),
+                status TEXT NOT NULL DEFAULT 'pending',
+                claimed_at DOUBLE PRECISION DEFAULT 0,
+                approved_at DOUBLE PRECISION DEFAULT 0,
+                UNIQUE(user_id, task_id)
+            )
+        """)
+
 
 @app.on_event("startup")
 def startup_event():
     init_db()
 
+
+# ---------------- TELEGRAM VERIFICATION ----------------
 
 def verify_telegram_data(init_data: str):
     if not init_data:
@@ -108,10 +141,7 @@ def verify_telegram_data(init_data: str):
             hashlib.sha256
         ).hexdigest()
 
-        if not hmac.compare_digest(
-            calculated_hash,
-            received_hash
-        ):
+        if not hmac.compare_digest(calculated_hash, received_hash):
             raise HTTPException(
                 status_code=401,
                 detail="Invalid Telegram data"
@@ -128,15 +158,8 @@ def verify_telegram_data(init_data: str):
         )
 
 
-@app.get("/")
-def home():
-    return {"message": "MineNova API is running!"}
-
-
-@app.get("/me")
-def get_my_account(request: Request):
+def get_telegram_user(request: Request):
     init_data = request.headers.get("X-Telegram-Init-Data")
-
     telegram_user = verify_telegram_data(init_data)
     user_id = telegram_user.get("id")
 
@@ -145,6 +168,77 @@ def get_my_account(request: Request):
             status_code=401,
             detail="Invalid Telegram user"
         )
+
+    return int(user_id)
+
+
+def require_admin(user_id: int):
+    if not ADMIN_USER_ID:
+        raise HTTPException(
+            status_code=503,
+            detail="Admin ID is not configured"
+        )
+
+    if user_id != int(ADMIN_USER_ID):
+        raise HTTPException(
+            status_code=403,
+            detail="Admin access required"
+        )
+
+
+# ---------------- TELEGRAM MEMBERSHIP ----------------
+
+def check_telegram_membership(user_id: int, target: str):
+    url = f"https://api.telegram.org/bot{BOT_TOKEN}/getChatMember"
+
+    payload = urllib.parse.urlencode({
+        "chat_id": target,
+        "user_id": user_id
+    }).encode()
+
+    try:
+        req = urllib.request.Request(url, data=payload)
+
+        with urllib.request.urlopen(req, timeout=10) as response:
+            result = json.loads(response.read().decode())
+
+        if not result.get("ok"):
+            return False
+
+        status = result["result"].get("status")
+
+        return status in [
+            "creator",
+            "administrator",
+            "member"
+        ]
+
+    except Exception:
+        return False
+
+
+# ---------------- REQUEST MODEL ----------------
+
+class TaskCreate(BaseModel):
+    title: str = Field(min_length=2, max_length=150)
+    description: str = Field(default="", max_length=500)
+    task_type: str
+    target: str = ""
+    reward: int = Field(gt=0, le=100000)
+
+
+# ---------------- HOME ----------------
+
+@app.get("/")
+def home():
+    return {"message": "MineNova API is running!"}
+
+
+# ---------------- USER ACCOUNT ----------------
+
+@app.get("/me")
+def get_my_account(request: Request):
+    user_id = get_telegram_user(request)
 
     try:
         with get_db() as db:
@@ -178,18 +272,11 @@ def get_my_account(request: Request):
     }
 
 
+# ---------------- MINING ----------------
+
 @app.post("/mine")
 def mine_points(request: Request):
-    init_data = request.headers.get("X-Telegram-Init-Data")
-    telegram_user = verify_telegram_data(init_data)
-    user_id = telegram_user.get("id")
-
-    if not user_id:
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid Telegram user"
-        )
-
+    user_id = get_telegram_user(request)
     now = time.time()
 
     try:
@@ -213,18 +300,18 @@ def mine_points(request: Request):
             balance, last_mined, mining_days = user
             mining_days = mining_days or 0
 
+            if mining_days >= 15:
+                raise HTTPException(
+                    status_code=403,
+                    detail="15-day mining campaign completed"
+                )
+
             remaining = 86400 - (now - (last_mined or 0))
 
             if remaining > 0:
                 raise HTTPException(
                     status_code=429,
                     detail=f"Mining available in {int(remaining)} seconds"
-                )
-
-            if mining_days >= 15:
-                raise HTTPException(
-                    status_code=403,
-                    detail="15-day mining campaign completed"
                 )
 
             new_balance = balance + 100
@@ -253,6 +340,482 @@ def mine_points(request: Request):
             "mining_days": new_mining_days,
             "total_mining_days": 15,
             "message": "Mining successful!"
+        }
+
+    except psycopg.Error:
+        raise HTTPException(
+            status_code=503,
+            detail="Database temporarily unavailable"
+        )
+
+
+# ---------------- TASK LIST ----------------
+
+@app.get("/tasks")
+def get_tasks(request: Request):
+    user_id = get_telegram_user(request)
+
+    try:
+        with get_db() as db:
+            rows = db.execute(
+                """
+                SELECT
+                    t.id,
+                    t.title,
+                    t.description,
+                    t.task_type,
+                    t.target,
+                    t.reward,
+                    ut.status
+                FROM tasks t
+                LEFT JOIN user_tasks ut
+                    ON t.id = ut.task_id
+                    AND ut.user_id = %s
+                WHERE t.is_active = TRUE
+                ORDER BY t.id
+                """,
+                (user_id,)
+            ).fetchall()
+
+        return {
+            "tasks": [
+                {
+                    "id": row[0],
+                    "title": row[1],
+                    "description": row[2],
+                    "task_type": row[3],
+                    "target": row[4],
+                    "reward": row[5],
+                    "status": row[6] or "not_started"
+                }
+                for row in rows
+            ]
+        }
+
+    except psycopg.Error:
+        raise HTTPException(
+            status_code=503,
+            detail="Database temporarily unavailable"
+        )
+
+
+# ---------------- CLAIM TASK ----------------
+
+@app.post("/tasks/{task_id}/claim")
+def claim_task(task_id: int, request: Request):
+    user_id = get_telegram_user(request)
+    now = time.time()
+
+    try:
+        with get_db() as db:
+            task = db.execute(
+                """
+                SELECT id, task_type, target, reward, is_active
+                FROM tasks
+                WHERE id = %s
+                """,
+                (task_id,)
+            ).fetchone()
+
+            if task is None or not task[4]:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Task not found or inactive"
+                )
+
+            task_type = task[1]
+            target = task[2]
+            reward = task[3]
+
+            allowed_types = [
+                "telegram_channel",
+                "telegram_community",
+                "youtube",
+                "instagram",
+                "daily_checkin"
+            ]
+
+            if task_type not in allowed_types:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Unsupported task type"
+                )
+
+            existing = db.execute(
+                """
+                SELECT status, claimed_at
+                FROM user_tasks
+                WHERE user_id = %s AND task_id = %s
+                FOR UPDATE
+                """,
+                (user_id, task_id)
+            ).fetchone()
+
+            # DAILY CHECK-IN: one reward every 24 hours
+            if task_type == "daily_checkin":
+                if existing:
+                    old_status, old_claimed_at = existing
+
+                    if now - (old_claimed_at or 0) < 86400:
+                        remaining = int(
+                            86400 - (now - (old_claimed_at or 0))
+                        )
+                        raise HTTPException(
+                            status_code=429,
+                            detail=f"Next check-in available in {remaining} seconds"
+                        )
+
+                    db.execute(
+                        """
+                        UPDATE user_tasks
+                        SET status = 'approved',
+                            claimed_at = %s,
+                            approved_at = %s
+                        WHERE user_id = %s AND task_id = %s
+                        """,
+                        (now, now, user_id, task_id)
+                    )
+
+                else:
+                    db.execute(
+                        """
+                        INSERT INTO user_tasks
+                        (user_id, task_id, status, claimed_at, approved_at)
+                        VALUES (%s, %s, 'approved', %s, %s)
+                        """,
+                        (user_id, task_id, now, now)
+                    )
+
+                db.execute(
+                    """
+                    UPDATE users
+                    SET balance = balance + %s
+                    WHERE user_id = %s
+                    """,
+                    (reward, user_id)
+                )
+
+                return {
+                    "success": True,
+                    "status": "approved",
+                    "reward": reward,
+                    "message": "Daily check-in successful!"
+                }
+
+            # Other tasks cannot be claimed twice while pending or approved
+            if existing:
+                old_status = existing[0]
+
+                if old_status in ["pending", "approved"]:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=f"Task already submitted: {old_status}"
+                    )
+
+            if task_type in [
+                "telegram_channel",
+                "telegram_community"
+            ]:
+                if not target:
+                    raise HTTPException(
+                        status_code=400,
+                        detail="Task target is not configured"
+                    )
+
+                if not check_telegram_membership(user_id, target):
+                    raise HTTPException(
+                        status_code=403,
+                        detail="Please join the Telegram channel or group first"
+                    )
+
+                status = "approved"
+                approved_at = now
+
+            else:
+                status = "pending"
+                approved_at = 0
+
+            if existing:
+                db.execute(
+                    """
+                    UPDATE user_tasks
+                    SET status = %s,
+                        claimed_at = %s,
+                        approved_at = %s
+                    WHERE user_id = %s AND task_id = %s
+                    """,
+                    (
+                        status,
+                        now,
+                        approved_at,
+                        user_id,
+                        task_id
+                    )
+                )
+            else:
+                db.execute(
+                    """
+                    INSERT INTO user_tasks
+                    (user_id, task_id, status, claimed_at, approved_at)
+                    VALUES (%s, %s, %s, %s, %s)
+                    """,
+                    (
+                        user_id,
+                        task_id,
+                        status,
+                        now,
+                        approved_at
+                    )
+                )
+
+            if status == "approved":
+                db.execute(
+                    """
+                    UPDATE users
+                    SET balance = balance + %s
+                    WHERE user_id = %s
+                    """,
+                    (reward, user_id)
+                )
+
+        return {
+            "success": True,
+            "status": status,
+            "reward": reward if status == "approved" else 0,
+            "message": (
+                "Task completed and reward added!"
+                if status == "approved"
+                else "Task submitted. Waiting for admin approval."
+            )
+        }
+
+    except psycopg.Error:
+        raise HTTPException(
+            status_code=503,
+            detail="Database temporarily unavailable"
+        )
+
+
+# ---------------- ADMIN: CREATE TASK ----------------
+
+@app.post("/admin/tasks")
+def create_task(task_data: TaskCreate, request: Request):
+    user_id = get_telegram_user(request)
+    require_admin(user_id)
+
+    allowed_types = [
+        "telegram_channel",
+        "telegram_community",
+        "youtube",
+        "instagram",
+        "daily_checkin"
+    ]
+
+    if task_data.task_type not in allowed_types:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid task type"
+        )
+
+    if task_data.task_type in [
+        "telegram_channel",
+        "telegram_community",
+        "youtube",
+        "instagram"
+    ] and not task_data.target.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="Task target or link is required"
+        )
+
+    try:
+        with get_db() as db:
+            task = db.execute(
+                """
+                INSERT INTO tasks
+                (title, description, task_type, target, reward, is_active, created_at)
+                VALUES (%s, %s, %s, %s, %s, TRUE, %s)
+                RETURNING id
+                """,
+                (
+                    task_data.title,
+                    task_data.description,
+                    task_data.task_type,
+                    task_data.target,
+                    task_data.reward,
+                    time.time()
+                )
+            ).fetchone()
+
+        return {
+            "success": True,
+            "task_id": task[0],
+            "message": "Task created successfully"
+        }
+
+    except psycopg.Error:
+        raise HTTPException(
+            status_code=503,
+            detail="Database temporarily unavailable"
+        )
+
+
+# ---------------- ADMIN: VIEW PENDING SUBMISSIONS ----------------
+
+@app.get("/admin/tasks/{task_id}/submissions")
+def get_task_submissions(task_id: int, request: Request):
+    admin_id = get_telegram_user(request)
+    require_admin(admin_id)
+
+    try:
+        with get_db() as db:
+            rows = db.execute(
+                """
+                SELECT
+                    ut.user_id,
+                    u.username,
+                    ut.status,
+                    ut.claimed_at
+                FROM user_tasks ut
+                JOIN users u ON u.user_id = ut.user_id
+                WHERE ut.task_id = %s
+                  AND ut.status = 'pending'
+                ORDER BY ut.claimed_at
+                """,
+                (task_id,)
+            ).fetchall()
+
+        return {
+            "submissions": [
+                {
+                    "user_id": row[0],
+                    "username": row[1],
+                    "status": row[2],
+                    "claimed_at": row[3]
+                }
+                for row in rows
+            ]
+        }
+
+    except psycopg.Error:
+        raise HTTPException(
+            status_code=503,
+            detail="Database temporarily unavailable"
+        )
+
+
+# ---------------- ADMIN: APPROVE ONE MEMBER ----------------
+
+@app.post("/admin/tasks/{task_id}/submissions/{member_id}/approve")
+def approve_one_task(task_id: int, member_id: int, request: Request):
+    admin_id = get_telegram_user(request)
+    require_admin(admin_id)
+
+    try:
+        with get_db() as db:
+            submission = db.execute(
+                """
+                SELECT ut.status, t.reward
+                FROM user_tasks ut
+                JOIN tasks t ON t.id = ut.task_id
+                WHERE ut.task_id = %s
+                  AND ut.user_id = %s
+                FOR UPDATE OF ut
+                """,
+                (task_id, member_id)
+            ).fetchone()
+
+            if submission is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Submission not found"
+                )
+
+            if submission[0] != "pending":
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Submission is already {submission[0]}"
+                )
+
+            reward = submission[1]
+
+            db.execute(
+                """
+                UPDATE user_tasks
+                SET status = 'approved',
+                    approved_at = %s
+                WHERE task_id = %s AND user_id = %s
+                """,
+                (time.time(), task_id, member_id)
+            )
+
+            db.execute(
+                """
+                UPDATE users
+                SET balance = balance + %s
+                WHERE user_id = %s
+                """,
+                (reward, member_id)
+            )
+
+        return {
+            "success": True,
+            "member_id": member_id,
+            "reward": reward,
+            "message": "Member task approved and reward added"
+        }
+
+    except psycopg.Error:
+        raise HTTPException(
+            status_code=503,
+            detail="Database temporarily unavailable"
+        )
+
+
+# ---------------- ADMIN: REJECT ONE MEMBER ----------------
+
+@app.post("/admin/tasks/{task_id}/submissions/{member_id}/reject")
+def reject_one_task(task_id: int, member_id: int, request: Request):
+    admin_id = get_telegram_user(request)
+    require_admin(admin_id)
+
+    try:
+        with get_db() as db:
+            submission = db.execute(
+                """
+                SELECT status
+                FROM user_tasks
+                WHERE task_id = %s AND user_id = %s
+                FOR UPDATE
+                """,
+                (task_id, member_id)
+            ).fetchone()
+
+            if submission is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Submission not found"
+                )
+
+            if submission[0] != "pending":
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Submission is already {submission[0]}"
+                )
+
+            db.execute(
+                """
+                UPDATE user_tasks
+                SET status = 'rejected'
+                WHERE task_id = %s AND user_id = %s
+                """,
+                (task_id, member_id)
+            )
+
+        return {
+            "success": True,
+            "member_id": member_id,
+            "message": "Task submission rejected"
         }
 
     except psycopg.Error:
