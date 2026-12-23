@@ -180,7 +180,8 @@ async def mine_command(message: Message):
             cur.execute("""
                 UPDATE users
                 SET balance = balance + %s,
-                    last_mined = %s
+                    last_mined = %s,
+                    mining_days = mining_days + 1
                 WHERE user_id = %s
             """, (DAILY_REWARD, now, user_id))
 
