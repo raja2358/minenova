@@ -152,7 +152,7 @@ textarea{min-height:75px;resize:vertical}
 <div class="page" id="wallet">
  <h1>Your Wallet</h1>
  <div class="card">
-  <h3>Trust Wallet — BNB Smart Chain Testnet</h3>
+  <h3>Trust Wallet — BNB Smart Chain</h3>
   <p>Connect your Trust Wallet and sign a one-time message to prove ownership. This does not send a transaction and does not cost gas.</p>
   <button class="primary" id="connectWalletButton" onclick="connectTrustWallet()">CONNECT TRUST WALLET</button>
   <div id="walletMessage" class="message" role="status" aria-live="polite"></div>
@@ -718,7 +718,7 @@ async function copyReferralLink(){
 let mineNovaWalletProvider = null;
 let mineNovaQrCode = null;
 const WALLETCONNECT_PROJECT_ID = "d28590fc77a03ca039719aa42e78be9c";
-const BNB_TESTNET_CHAIN_ID = 97;
+const BNB_WALLET_CHAIN_ID = 56;
 
 function setWalletMessage(message){
  const el=document.getElementById("walletMessage");
@@ -750,11 +750,11 @@ async function initMineNovaWalletProvider(){
  const {EthereumProvider}=await import("https://esm.sh/@walletconnect/ethereum-provider@2.26.2?bundle");
  mineNovaWalletProvider=await EthereumProvider.init({
   projectId:WALLETCONNECT_PROJECT_ID,
-  optionalChains:[BNB_TESTNET_CHAIN_ID],
+  optionalChains:[BNB_WALLET_CHAIN_ID],
   showQrModal:false,
   methods:["personal_sign","eth_requestAccounts"],
   events:["chainChanged","accountsChanged"],
-  rpcMap:{97:"https://data-seed-prebsc-1-s1.binance.org:8545/"},
+  rpcMap:{56:"https://bsc-dataseed.binance.org/"},
   metadata:{
    name:"MineNova",
    description:"MineNova wallet ownership verification",
@@ -797,8 +797,8 @@ async function connectTrustWallet(){
   const address=accounts && accounts[0];
   if(!address)throw new Error("No wallet account was returned. Please try again.");
   const chainHex=await provider.request({method:"eth_chainId"});
-  if(parseInt(chainHex,16)!==BNB_TESTNET_CHAIN_ID){
-   throw new Error("Please switch Trust Wallet to BNB Smart Chain Testnet (Chain ID 97), then reconnect.");
+  if(parseInt(chainHex,16)!==BNB_WALLET_CHAIN_ID){
+   throw new Error("Please switch Trust Wallet to BNB Smart Chain (Chain ID 56), then reconnect.");
   }
 
   setWalletMessage("Wallet connected. Preparing secure verification...");
