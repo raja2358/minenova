@@ -787,8 +787,9 @@ async function initMineNovaWalletProvider(){
  const {EthereumProvider}=await import("https://esm.sh/@walletconnect/ethereum-provider@2.26.2?bundle");
  mineNovaWalletProvider=await EthereumProvider.init({
   projectId:WALLETCONNECT_PROJECT_ID,
-  optionalChains:[BNB_WALLET_CHAIN_ID],
-  showQrModal:false,
+  chains:[BNB_WALLET_CHAIN_ID],
+  optionalChains:[],
+  showQrModal:true,
   methods:["personal_sign","eth_requestAccounts"],
   events:["chainChanged","accountsChanged"],
   rpcMap:{56:"https://bsc-dataseed.binance.org/"},
