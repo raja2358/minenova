@@ -253,6 +253,10 @@ class TaskCreate(BaseModel):
 
 # ---------------- WALLET VERIFICATION MODELS ----------------
 
+class WalletAddressSaveRequest(BaseModel):
+    wallet_address: str = Field(min_length=42, max_length=42)
+
+
 class WalletChallengeRequest(BaseModel):
     wallet_address: str = Field(min_length=42, max_length=42)
 
@@ -408,6 +412,47 @@ def get_wallet(request: Request):
             "success": True,
             "wallet_address": user[0] or "",
             "wallet_verified": bool(user[1])
+        }
+
+    except HTTPException:
+        raise
+    except psycopg.Error:
+        raise HTTPException(status_code=503, detail="Database temporarily unavailable")
+
+
+@app.post("/wallet/save")
+def save_wallet_address(wallet_data: WalletAddressSaveRequest, request: Request):
+    user_id = get_telegram_user(request)
+    address = wallet_data.wallet_address.strip()
+
+    if not is_valid_evm_address(address):
+        raise HTTPException(status_code=400, detail="Invalid BNB Chain wallet address")
+
+    try:
+        with get_db() as db:
+            updated = db.execute(
+                """
+                UPDATE users
+                SET wallet_verified = CASE
+                        WHEN LOWER(COALESCE(wallet_address, '')) = LOWER(%s)
+                        THEN wallet_verified
+                        ELSE FALSE
+                    END,
+                    wallet_address = %s
+                WHERE user_id = %s
+                RETURNING wallet_address, wallet_verified
+                """,
+                (address, address, user_id)
+            ).fetchone()
+
+            if updated is None:
+                raise HTTPException(status_code=404, detail="User not found")
+
+        return {
+            "success": True,
+            "wallet_address": updated[0],
+            "wallet_verified": bool(updated[1]),
+            "message": "Wallet address saved. Ownership is not verified yet."
         }
 
     except HTTPException:

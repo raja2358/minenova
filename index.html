@@ -158,6 +158,9 @@ textarea{min-height:75px;resize:vertical}
   <h3>Trust Wallet — BNB Smart Chain Testnet</h3>
   <p>Connect your Trust Wallet and sign a one-time message to prove ownership. This does not send a transaction and does not cost gas.</p>
   <button class="primary" id="connectWalletButton" onclick="connectTrustWallet()">CONNECT TRUST WALLET</button>
+  <p style="margin-top:18px">Or paste your BNB Chain wallet address manually:</p>
+  <input id="manualWalletAddress" type="text" inputmode="text" autocomplete="off" spellcheck="false" maxlength="42" placeholder="0x... BNB Chain wallet address">
+  <button class="secondary" id="saveManualWalletButton" onclick="saveManualWallet()">SAVE WALLET ADDRESS</button>
   <div id="walletMessage" class="message" role="status" aria-live="polite"></div>
   <div id="walletQrArea" class="hidden" style="text-align:center;margin-top:16px">
    <p>Scan this QR code using Trust Wallet, then approve the connection.</p>
@@ -747,6 +750,36 @@ async function loadWallet(){
   status.textContent=error.message;
  }
 }
+
+async function saveManualWallet(){
+ const input=document.getElementById("manualWalletAddress");
+ const button=document.getElementById("saveManualWalletButton");
+ const address=(input.value||"").trim();
+ if(!/^0x[a-fA-F0-9]{40}$/.test(address)){
+  setWalletMessage("Enter a valid 42-character BNB Chain address starting with 0x.");
+  return;
+ }
+ button.disabled=true;
+ button.textContent="SAVING...";
+ try{
+  const response=await fetch(API_BASE+"/wallet/save",{
+   method:"POST",
+   headers:authHeaders(),
+   body:JSON.stringify({wallet_address:address})
+  });
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||"Could not save wallet address");
+  setWalletMessage(data.message||"Wallet address saved.");
+  input.value="";
+  await loadWallet();
+ }catch(error){
+  setWalletMessage(error.message||"Could not save wallet address.");
+ }finally{
+  button.disabled=false;
+  button.textContent="SAVE WALLET ADDRESS";
+ }
+}
+
 
 async function initMineNovaWalletProvider(){
  if(mineNovaWalletProvider)return mineNovaWalletProvider;
