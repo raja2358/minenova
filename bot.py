@@ -148,7 +148,7 @@ async def start_command(message: Message):
                 [
                     InlineKeyboardButton(
                         text="🚀 Open MineNova",
-                        web_app=WebAppInfo(url="https://raja2358.github.io/minenova/?v=0833078")
+                        web_app=WebAppInfo(url="https://raja2358.github.io/minenova/?v=eb48dddb")
                     )
                 ],
                 [InlineKeyboardButton(text="📤 Share Invite", url=share_url)]
@@ -264,7 +264,7 @@ async def referral_command(message: Message):
                 [InlineKeyboardButton(text="📤 Share Invite", url=share_url)],
                 [InlineKeyboardButton(
                     text="🚀 Open MineNova",
-                    web_app=WebAppInfo(url="https://raja2358.github.io/minenova/?v=0833078")
+                    web_app=WebAppInfo(url="https://raja2358.github.io/minenova/?v=eb48dddb")
                 )]
             ]
         )
@@ -284,7 +284,7 @@ async def wallet_command(message: Message):
                     InlineKeyboardButton(
                         text="🚀 Open MineNova Wallet",
                         web_app=WebAppInfo(
-                            url="https://raja2358.github.io/minenova/?v=0833078"
+                            url="https://raja2358.github.io/minenova/?v=eb48dddb"
                         )
                     )
                 ]
