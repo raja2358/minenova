@@ -25,10 +25,11 @@ describe("MineNova testnet contracts", function () {
   }
 
   it("mints exactly one billion NOVA to deployer", async function () {
-    const { owner, token } = await deployFixture();
+    const { owner, token, airdrop, allocation } = await deployFixture();
     const expected = ethers.parseUnits("1000000000", 18);
     expect(await token.totalSupply()).to.equal(expected);
-    expect(await token.balanceOf(owner.address)).to.equal(expected);
+    expect(await token.balanceOf(owner.address)).to.equal(expected - allocation);
+    expect(await token.balanceOf(await airdrop.getAddress())).to.equal(allocation);
   });
 
   it("allows an eligible wallet to claim its exact allocation", async function () {
