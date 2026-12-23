@@ -3,3 +3,4 @@ uvicorn
 python-dotenv
 aiogram
 psycopg[binary]
+eth-account>=0.13.7,<1
