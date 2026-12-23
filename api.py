@@ -377,7 +377,7 @@ def get_my_referrals(request: Request):
 
 # ---------------- WALLET OWNERSHIP VERIFICATION ----------------
 
-BNB_WALLET_CHAIN_ID = 97
+BNB_WALLET_CHAIN_ID = 56
 WALLET_CHALLENGE_TTL = 300
 
 
