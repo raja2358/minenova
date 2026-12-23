@@ -9,7 +9,7 @@ import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol
 /**
  * @title MineNovaAirdrop
  * @notice One-time, Merkle-proof based NOVA claims on BNB Chain.
- * Each leaf is keccak256(abi.encode(index, account, amount)).
+ * Each leaf uses OpenZeppelin StandardMerkleTree's double-hashed standard leaf format.
  */
 contract MineNovaAirdrop is ReentrancyGuard {
     using SafeERC20 for IERC20;
@@ -47,7 +47,7 @@ contract MineNovaAirdrop is ReentrancyGuard {
         require(account == msg.sender, "Claim for wallet only");
         require(!isClaimed(index), "Already claimed");
 
-        bytes32 leaf = keccak256(abi.encode(index, account, amount));
+        bytes32 leaf = keccak256(bytes.concat(keccak256(abi.encode(index, account, amount))));
         require(MerkleProof.verify(merkleProof, merkleRoot, leaf), "Invalid proof");
 
         uint256 wordIndex = index / 256;
