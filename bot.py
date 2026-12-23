@@ -228,43 +228,23 @@ async def referral_command(message: Message):
 
 @dp.message(Command("wallet"))
 async def wallet_command(message: Message):
-    user_id = message.from_user.id
-    register_user(user_id, message.from_user.username)
-
-    parts = (message.text or "").split(maxsplit=1)
-
-    if len(parts) < 2:
-        await message.answer(
-            "👛 MineNova Wallet Registration\n\n"
-            "Use this command:\n"
-            "/wallet 0xYourWalletAddress\n\n"
-            "⚠️ Only public BSC wallet address.\n"
-            "Never share your Private Key or Seed Phrase."
-        )
-        return
-
-    address = parts[1].strip()
-
-    if not re.fullmatch(r"0x[a-fA-F0-9]{40}", address):
-        await message.answer(
-            "❌ Invalid Wallet Address!\n"
-            "Please enter a valid BSC address."
-        )
-        return
-
-    with get_db() as db:
-        db.execute(
-            """
-            UPDATE users
-            SET wallet_address = %s
-            WHERE user_id = %s
-            """,
-            (address, user_id)
-        )
-
     await message.answer(
-        "✅ BSC Wallet Registered Successfully!\n\n"
-        f"👛 Wallet: {address}"
+        "👛 MineNova Wallet Verification\\n\\n"
+        "For security, wallet addresses must be verified by signing a one-time message.\\n"
+        "Open MineNova using the button below and connect Trust Wallet from the Wallet page.\\n\\n"
+        "⚠️ Never share your private key or recovery phrase.",
+        reply_markup=InlineKeyboardMarkup(
+            inline_keyboard=[
+                [
+                    InlineKeyboardButton(
+                        text="🚀 Open MineNova Wallet",
+                        web_app=WebAppInfo(
+                            url="https://raja2358.github.io/minenova/"
+                        )
+                    )
+                ]
+            ]
+        )
     )
 
 
@@ -274,19 +254,25 @@ async def mywallet_command(message: Message):
 
     with get_db() as db:
         result = db.execute(
-            "SELECT wallet_address FROM users WHERE user_id = %s",
+            """
+            SELECT wallet_address, wallet_verified
+            FROM users
+            WHERE user_id = %s
+            """,
             (user_id,)
         ).fetchone()
 
     if not result or not result[0]:
         await message.answer(
-            "❌ No wallet registered.\n"
-            "Use /wallet followed by your BSC address."
+            "❌ No wallet registered yet.\\n"
+            "Open MineNova → Wallet → Connect Trust Wallet."
         )
         return
 
+    verification_status = "Verified ✓" if result[1] else "NOT VERIFIED"
     await message.answer(
-        f"👛 Your Registered Wallet:\n\n{result[0]}"
+        f"👛 Your MineNova Wallet:\\n\\n{result[0]}\\n"
+        f"Status: {verification_status}"
     )
 
 
