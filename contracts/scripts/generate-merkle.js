@@ -13,7 +13,11 @@ function main() {
 
   const seen = new Set();
   const normalized = rows.map((row, index) => {
+    if (row.wallet_verified !== true) {
+      throw new Error("Wallet must be server-verified before inclusion (row " + index + ").");
+    }
     const address = ethers.getAddress(row.address);
+    if (address === ethers.ZeroAddress) throw new Error("Zero address is not eligible.");
     if (seen.has(address.toLowerCase())) throw new Error("Duplicate wallet: " + address);
     seen.add(address.toLowerCase());
     const points = BigInt(row.points);
@@ -30,6 +34,8 @@ function main() {
     distributed += amount;
     return { index, address: row.address, points: row.points.toString(), amount: amount.toString() };
   });
+
+  if (distributed !== TOTAL_ALLOCATION) throw new Error("Allocation does not equal the configured total.");
 
   const values = allocations.map((row) => [row.index, row.address, row.amount]);
   const tree = StandardMerkleTree.of(values, ["uint256", "address", "uint256"]);
