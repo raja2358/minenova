@@ -151,16 +151,21 @@ async def mine_command(message: Message):
     with get_db() as db:
         with db.cursor() as cur:
             cur.execute("""
-                SELECT balance, last_mined
+                SELECT balance, last_mined, mining_days
                 FROM users
                 WHERE user_id = %s
                 FOR UPDATE
             """, (user_id,))
 
             user = cur.fetchone()
-            balance, last_mined = user
+            balance, last_mined, mining_days = user
+            mining_days = mining_days or 0
 
-            remaining = 86400 - (now - last_mined)
+            if mining_days >= 15:
+                await message.answer("🎉 Your 15-day MineNova mining campaign is complete!")
+                return
+
+            remaining = 86400 - (now - (last_mined or 0))
 
             if remaining > 0:
                 hours = int(remaining // 3600)
@@ -184,7 +189,8 @@ async def mine_command(message: Message):
     await message.answer(
         "⛏️ Mining Successful!\n\n"
         f"💰 Earned: {DAILY_REWARD} NOVA Points\n"
-        f"🏆 Total Balance: {new_balance} NOVA"
+        f"🏆 Total Balance: {new_balance} NOVA Points\\n"
+        f"📅 Mining Days: {mining_days + 1} / 15"
     )
 
 
