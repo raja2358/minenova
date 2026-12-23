@@ -253,6 +253,10 @@ class TaskCreate(BaseModel):
 
 # ---------------- WALLET VERIFICATION MODELS ----------------
 
+class WalletAddressSaveRequest(BaseModel):
+    wallet_address: str = Field(min_length=42, max_length=42)
+
+
 class WalletChallengeRequest(BaseModel):
     wallet_address: str = Field(min_length=42, max_length=42)
 
@@ -373,7 +377,7 @@ def get_my_referrals(request: Request):
 
 # ---------------- WALLET OWNERSHIP VERIFICATION ----------------
 
-BNB_TESTNET_CHAIN_ID = 97
+BNB_WALLET_CHAIN_ID = 97
 WALLET_CHALLENGE_TTL = 300
 
 
@@ -416,6 +420,47 @@ def get_wallet(request: Request):
         raise HTTPException(status_code=503, detail="Database temporarily unavailable")
 
 
+@app.post("/wallet/save")
+def save_wallet_address(wallet_data: WalletAddressSaveRequest, request: Request):
+    user_id = get_telegram_user(request)
+    address = wallet_data.wallet_address.strip()
+
+    if not is_valid_evm_address(address):
+        raise HTTPException(status_code=400, detail="Invalid BNB Chain wallet address")
+
+    try:
+        with get_db() as db:
+            updated = db.execute(
+                """
+                UPDATE users
+                SET wallet_verified = CASE
+                        WHEN LOWER(COALESCE(wallet_address, '')) = LOWER(%s)
+                        THEN wallet_verified
+                        ELSE FALSE
+                    END,
+                    wallet_address = %s
+                WHERE user_id = %s
+                RETURNING wallet_address, wallet_verified
+                """,
+                (address, address, user_id)
+            ).fetchone()
+
+            if updated is None:
+                raise HTTPException(status_code=404, detail="User not found")
+
+        return {
+            "success": True,
+            "wallet_address": updated[0],
+            "wallet_verified": bool(updated[1]),
+            "message": "Wallet address saved. Ownership is not verified yet."
+        }
+
+    except HTTPException:
+        raise
+    except psycopg.Error:
+        raise HTTPException(status_code=503, detail="Database temporarily unavailable")
+
+
 @app.post("/wallet/challenge")
 def create_wallet_challenge(challenge_data: WalletChallengeRequest, request: Request):
     user_id = get_telegram_user(request)
@@ -433,7 +478,7 @@ def create_wallet_challenge(challenge_data: WalletChallengeRequest, request: Req
         "Domain: minenova.onrender.com\n"
         f"Telegram User ID: {user_id}\n"
         f"Wallet Address: {address}\n"
-        f"Chain ID: {BNB_TESTNET_CHAIN_ID}\n"
+        f"Chain ID: {BNB_WALLET_CHAIN_ID}\n"
         f"Nonce: {nonce}\n"
         f"Issued At: {int(now)}\n"
         f"Expiration Time: {int(expires_at)}\n"
@@ -463,7 +508,7 @@ def create_wallet_challenge(challenge_data: WalletChallengeRequest, request: Req
             "challenge_id": challenge_id,
             "message": message,
             "expires_in": WALLET_CHALLENGE_TTL,
-            "chain_id": BNB_TESTNET_CHAIN_ID
+            "chain_id": BNB_WALLET_CHAIN_ID
         }
 
     except HTTPException:
