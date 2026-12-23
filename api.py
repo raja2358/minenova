@@ -3,10 +3,13 @@ import hmac
 import hashlib
 import json
 import time
+import secrets
 import urllib.request
 import urllib.parse
 
 import psycopg
+from eth_account import Account
+from eth_account.messages import encode_defunct
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -63,6 +66,28 @@ def init_db():
         db.execute("""
             ALTER TABLE users
             ADD COLUMN IF NOT EXISTS mining_days INTEGER DEFAULT 0
+        """)
+
+        db.execute("""
+            ALTER TABLE users
+            ADD COLUMN IF NOT EXISTS wallet_verified BOOLEAN NOT NULL DEFAULT FALSE
+        """)
+
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS wallet_challenges (
+                challenge_id TEXT PRIMARY KEY,
+                user_id BIGINT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+                wallet_address TEXT NOT NULL,
+                message TEXT NOT NULL,
+                expires_at DOUBLE PRECISION NOT NULL,
+                used BOOLEAN NOT NULL DEFAULT FALSE,
+                created_at DOUBLE PRECISION NOT NULL
+            )
+        """)
+
+        db.execute("""
+            CREATE INDEX IF NOT EXISTS idx_wallet_challenges_user
+            ON wallet_challenges(user_id, created_at DESC)
         """)
 
         db.execute("""
