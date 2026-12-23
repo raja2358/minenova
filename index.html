@@ -135,7 +135,10 @@ textarea{min-height:75px;resize:vertical}
  <div class="card">
   <h3>Your Personal Referral Link</h3>
   <div class="referral-link" id="referralLink">Loading referral link...</div>
-  <button class="primary" id="copyReferralButton" onclick="copyReferralLink()">COPY REFERRAL LINK</button>
+  <div class="row-actions">
+   <button class="secondary" id="copyReferralButton" onclick="copyReferralLink()">COPY</button>
+   <button class="primary" id="shareReferralButton" onclick="shareReferralLink()">📤 SHARE INVITE</button>
+  </div>
   <div id="referralMessage" class="message"></div>
  </div>
 
@@ -839,6 +842,20 @@ async function connectTrustWallet(){
   button.disabled=false;
   button.textContent="CONNECT TRUST WALLET";
  }
+}
+
+
+async function shareReferralLink(){
+ const link=document.getElementById("referralLink").textContent.trim();
+ const messageElement=document.getElementById("referralMessage");
+ if(!link || link.startsWith("Loading") || link.includes("unavailable")){
+  messageElement.textContent="Referral link is not available yet. Please try again.";
+  return;
+ }
+ const shareText="Join me on MineNova! Earn 100 points daily for up to 15 days and get 100 points for each successful referral.";
+ const shareUrl="https://t.me/share/url?url="+encodeURIComponent(link)+"&text="+encodeURIComponent(shareText);
+ if(tg && typeof tg.openTelegramLink==="function") tg.openTelegramLink(shareUrl);
+ else window.open(shareUrl,"_blank","noopener");
 }
 
 
