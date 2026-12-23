@@ -162,7 +162,8 @@ textarea{min-height:75px;resize:vertical}
   <div id="walletQrArea" class="hidden" style="text-align:center;margin-top:16px">
    <p>Scan this QR code using Trust Wallet, then approve the connection.</p>
    <canvas id="walletQrCanvas" style="max-width:100%;background:#fff;padding:10px;border-radius:10px"></canvas>
-   <p><a id="trustWalletOpenLink" href="#" target="_blank" rel="noopener">Open Trust Wallet</a></p>
+   <p><a id="trustWalletOpenLink" href="#" target="_blank" rel="noopener">Open Trust Wallet app</a></p>
+   <p><a id="trustWalletUniversalLink" href="#" target="_blank" rel="noopener">If app does not show the request, try the secure link</a></p>
    <p id="walletPairingUri" style="font-size:11px;overflow-wrap:anywhere"></p>
   </div>
  </div>
@@ -768,10 +769,13 @@ async function initMineNovaWalletProvider(){
  mineNovaWalletProvider.on("display_uri",async(uri)=>{
   const area=document.getElementById("walletQrArea");
   const link=document.getElementById("trustWalletOpenLink");
+  const universalLink=document.getElementById("trustWalletUniversalLink");
   const uriText=document.getElementById("walletPairingUri");
   area.classList.remove("hidden");
-  uriText.textContent=uri;
-  link.href="https://link.trustwallet.com/wc?uri="+encodeURIComponent(uri);
+  uriText.textContent="WalletConnect request ready. If Trust Wallet only opens to its home screen, return here and tap Open Trust Wallet app.";
+  const encodedUri=encodeURIComponent(uri);
+  link.href="trust://wc?uri="+encodedUri;
+  universalLink.href="https://link.trustwallet.com/wc?uri="+encodedUri;
   try{
    if(!mineNovaQrCode){
     const mod=await import("https://esm.sh/qrcode@1.5.4");
