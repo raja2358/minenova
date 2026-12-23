@@ -10,7 +10,7 @@ module.exports = {
     settings: { optimizer: { enabled: true, runs: 200 } }
   },
   paths: {
-    sources: ".",
+    sources: "./src",
     tests: "./test",
     cache: "./cache",
     artifacts: "./artifacts"
