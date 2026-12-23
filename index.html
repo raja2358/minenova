@@ -155,15 +155,19 @@ textarea{min-height:75px;resize:vertical}
 <div class="page" id="wallet">
  <h1>Your Wallet</h1>
  <div class="card">
-  <h3>Trust Wallet — BNB Smart Chain Testnet</h3>
+  <h3>Trust Wallet — BNB Smart Chain</h3>
   <p>Connect your Trust Wallet and sign a one-time message to prove ownership. This does not send a transaction and does not cost gas.</p>
   <button class="primary" id="connectWalletButton" onclick="connectTrustWallet()">CONNECT TRUST WALLET</button>
+  <p style="margin-top:18px">Or paste your BNB Chain wallet address manually:</p>
+  <input id="manualWalletAddress" type="text" inputmode="text" autocomplete="off" spellcheck="false" maxlength="42" placeholder="0x... BNB Chain wallet address">
+  <button class="secondary" id="saveManualWalletButton" onclick="saveManualWallet()">SAVE WALLET ADDRESS</button>
   <div id="walletMessage" class="message" role="status" aria-live="polite"></div>
   <div id="walletQrArea" class="hidden" style="text-align:center;margin-top:16px">
-   <p>Scan this QR code using Trust Wallet, then approve the connection.</p>
+   <p>On another device, scan the QR in Trust Wallet. On this phone, tap the app link below.</p>
    <canvas id="walletQrCanvas" style="max-width:100%;background:#fff;padding:10px;border-radius:10px"></canvas>
-   <p><a id="trustWalletOpenLink" href="#" target="_blank" rel="noopener">Open Trust Wallet</a></p>
-   <p id="walletPairingUri" style="font-size:11px;overflow-wrap:anywhere"></p>
+   <p><a id="trustWalletOpenLink" href="#" rel="noopener">OPEN TRUST WALLET APP</a></p>
+   <p><a id="trustWalletUniversalLink" href="#" target="_blank" rel="noopener">App link not working? Open secure link</a></p>
+   <p id="walletPairingUri" class="message">Waiting for Trust Wallet pairing…</p>
   </div>
  </div>
  <div class="card">
@@ -721,7 +725,7 @@ async function copyReferralLink(){
 let mineNovaWalletProvider = null;
 let mineNovaQrCode = null;
 const WALLETCONNECT_PROJECT_ID = "d28590fc77a03ca039719aa42e78be9c";
-const BNB_TESTNET_CHAIN_ID = 97;
+const BNB_WALLET_CHAIN_ID = 56;
 
 function setWalletMessage(message){
  const el=document.getElementById("walletMessage");
@@ -748,16 +752,46 @@ async function loadWallet(){
  }
 }
 
+async function saveManualWallet(){
+ const input=document.getElementById("manualWalletAddress");
+ const button=document.getElementById("saveManualWalletButton");
+ const address=(input.value||"").trim();
+ if(!/^0x[a-fA-F0-9]{40}$/.test(address)){
+  setWalletMessage("Enter a valid 42-character BNB Chain address starting with 0x.");
+  return;
+ }
+ button.disabled=true;
+ button.textContent="SAVING...";
+ try{
+  const response=await fetch(API_BASE+"/wallet/save",{
+   method:"POST",
+   headers:authHeaders(),
+   body:JSON.stringify({wallet_address:address})
+  });
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||"Could not save wallet address");
+  setWalletMessage(data.message||"Wallet address saved.");
+  input.value="";
+  await loadWallet();
+ }catch(error){
+  setWalletMessage(error.message||"Could not save wallet address.");
+ }finally{
+  button.disabled=false;
+  button.textContent="SAVE WALLET ADDRESS";
+ }
+}
+
+
 async function initMineNovaWalletProvider(){
  if(mineNovaWalletProvider)return mineNovaWalletProvider;
  const {EthereumProvider}=await import("https://esm.sh/@walletconnect/ethereum-provider@2.26.2?bundle");
  mineNovaWalletProvider=await EthereumProvider.init({
   projectId:WALLETCONNECT_PROJECT_ID,
-  optionalChains:[BNB_TESTNET_CHAIN_ID],
+  optionalChains:[BNB_WALLET_CHAIN_ID],
   showQrModal:false,
   methods:["personal_sign","eth_requestAccounts"],
   events:["chainChanged","accountsChanged"],
-  rpcMap:{97:"https://data-seed-prebsc-1-s1.binance.org:8545/"},
+  rpcMap:{56:"https://bsc-dataseed.binance.org/"},
   metadata:{
    name:"MineNova",
    description:"MineNova wallet ownership verification",
@@ -768,10 +802,13 @@ async function initMineNovaWalletProvider(){
  mineNovaWalletProvider.on("display_uri",async(uri)=>{
   const area=document.getElementById("walletQrArea");
   const link=document.getElementById("trustWalletOpenLink");
+  const universalLink=document.getElementById("trustWalletUniversalLink");
   const uriText=document.getElementById("walletPairingUri");
   area.classList.remove("hidden");
-  uriText.textContent=uri;
-  link.href="https://link.trustwallet.com/wc?uri="+encodeURIComponent(uri);
+  uriText.textContent="Pairing request ready. Tap OPEN TRUST WALLET APP and approve the connection.";
+  const encodedUri=encodeURIComponent(uri);
+  link.href="trust://wc?uri="+encodedUri;
+  universalLink.href="https://link.trustwallet.com/wc?uri="+encodedUri;
   try{
    if(!mineNovaQrCode){
     const mod=await import("https://esm.sh/qrcode@1.5.4");
@@ -780,7 +817,7 @@ async function initMineNovaWalletProvider(){
    await mineNovaQrCode.toCanvas(document.getElementById("walletQrCanvas"),uri,{width:240,margin:2});
   }catch(qrError){
    console.error("QR rendering failed:",qrError);
-   uriText.textContent="QR unavailable. Use Open Trust Wallet: "+uri;
+   uriText.textContent="QR unavailable. Tap OPEN TRUST WALLET APP or use the secure link.";
   }
  });
  return mineNovaWalletProvider;
@@ -800,8 +837,8 @@ async function connectTrustWallet(){
   const address=accounts && accounts[0];
   if(!address)throw new Error("No wallet account was returned. Please try again.");
   const chainHex=await provider.request({method:"eth_chainId"});
-  if(parseInt(chainHex,16)!==BNB_TESTNET_CHAIN_ID){
-   throw new Error("Please switch Trust Wallet to BNB Smart Chain Testnet (Chain ID 97), then reconnect.");
+  if(parseInt(chainHex,16)!==BNB_WALLET_CHAIN_ID){
+   throw new Error("Please select BNB Smart Chain (Chain ID 56) in Trust Wallet, then reconnect.");
   }
 
   setWalletMessage("Wallet connected. Preparing secure verification...");
