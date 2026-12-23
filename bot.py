@@ -3,6 +3,7 @@ import re
 import asyncio
 import os
 import time
+from urllib.parse import quote
 
 import psycopg
 from aiogram import Bot, Dispatcher
@@ -118,24 +119,39 @@ async def start_command(message: Message):
 
     register_user(user.id, user.username, referrer)
 
+    bot_info = await bot.get_me()
+    referral_link = f"https://t.me/{bot_info.username}?start=ref_{user.id}"
+    share_url = (
+        "https://t.me/share/url?url="
+        + quote(referral_link, safe="")
+        + "&text="
+        + quote(
+            "Join me on MineNova! Earn 100 points daily for up to 15 days, "
+            "complete available campaign tasks, and earn 100 points per successful referral.",
+            safe=""
+        )
+    )
+
     await message.answer(
         "🚀 Welcome to MineNova!\n\n"
-        "⛏️ Daily Mining: 100 NOVA Points\n"
-        "🎁 Referral Bonus: 100 NOVA Points\n\n"
-        "Use /mine to start mining.\n"
-        "Use /balance to check your balance.\n"
-        "Use /referral to invite friends.\n\n"
-        "🌟 Let's MineNova!",
+        "⛏️ DAILY MINING\n"
+        "Earn 100 MineNova Points every 24 hours, for up to 15 mining days.\n\n"
+        "📋 CAMPAIGN TASKS\n"
+        "Complete available tasks to earn extra points. Rewards are shown in the app.\n\n"
+        "👥 INVITE FRIENDS\n"
+        "Earn 100 MineNova Points for each successful referral.\n\n"
+        "💸 No deposit or mining fee is required. Points are campaign points, not withdrawable tokens. "
+        "Wallet verification is required before eligible NOVA distribution.\n\n"
+        "Tap Open MineNova to get started, or Share Invite to invite friends.",
         reply_markup=InlineKeyboardMarkup(
             inline_keyboard=[
                 [
                     InlineKeyboardButton(
                         text="🚀 Open MineNova",
-                        web_app=WebAppInfo(
-                            url="https://raja2358.github.io/minenova/"
-                        )
+                        web_app=WebAppInfo(url="https://raja2358.github.io/minenova/")
                     )
-                ]
+                ],
+                [InlineKeyboardButton(text="📤 Share Invite", url=share_url)]
             ]
         )
     )
@@ -190,7 +206,7 @@ async def mine_command(message: Message):
     await message.answer(
         "⛏️ Mining Successful!\n\n"
         f"💰 Earned: {DAILY_REWARD} NOVA Points\n"
-        f"🏆 Total Balance: {new_balance} NOVA Points\\n"
+        f"🏆 Total Balance: {new_balance} NOVA Points\n"
         f"📅 Mining Days: {mining_days + 1} / 15"
     )
 
@@ -225,20 +241,42 @@ async def referral_command(message: Message):
         f"https://t.me/{bot_info.username}?start=ref_{user_id}"
     )
 
+    share_url = (
+        "https://t.me/share/url?url="
+        + quote(referral_link, safe="")
+        + "&text="
+        + quote(
+            f"Join MineNova with my invite link! Earn 100 points daily for up to 15 days: {referral_link}",
+            safe=""
+        )
+    )
+
     await message.answer(
-        "🎁 MineNova Referral Program\n\n"
-        "Invite your friends and earn rewards!\n\n"
-        f"💰 Referral Reward: {REFERRAL_REWARD} NOVA Points\n\n"
-        f"🔗 Your Invite Link:\n{referral_link}"
+        "🎁 MINENOVA — INVITE & EARN\n\n"
+        f"👥 Earn {REFERRAL_REWARD} NOVA Points for each successful referral.\n\n"
+        "HOW IT WORKS\n"
+        "1. Share your personal invite link.\n"
+        "2. Your friend opens MineNova using your link and starts the bot.\n"
+        f"3. Your {REFERRAL_REWARD}-point reward is credited after successful registration.\n\n"
+        f"🔗 YOUR INVITE LINK:\n{referral_link}",
+        reply_markup=InlineKeyboardMarkup(
+            inline_keyboard=[
+                [InlineKeyboardButton(text="📤 Share Invite", url=share_url)],
+                [InlineKeyboardButton(
+                    text="🚀 Open MineNova",
+                    web_app=WebAppInfo(url="https://raja2358.github.io/minenova/")
+                )]
+            ]
+        )
     )
 
 
 @dp.message(Command("wallet"))
 async def wallet_command(message: Message):
     await message.answer(
-        "👛 MineNova Wallet Verification\\n\\n"
-        "For security, wallet addresses must be verified by signing a one-time message.\\n"
-        "Open MineNova using the button below and connect Trust Wallet from the Wallet page.\\n\\n"
+        "👛 MineNova Wallet Verification\n\n"
+        "For security, wallet addresses must be verified by signing a one-time message.\n"
+        "Open MineNova using the button below and connect Trust Wallet from the Wallet page.\n\n"
         "⚠️ Never share your private key or recovery phrase.",
         reply_markup=InlineKeyboardMarkup(
             inline_keyboard=[
@@ -271,14 +309,14 @@ async def mywallet_command(message: Message):
 
     if not result or not result[0]:
         await message.answer(
-            "❌ No wallet registered yet.\\n"
+            "❌ No wallet registered yet.\n"
             "Open MineNova → Wallet → Connect Trust Wallet."
         )
         return
 
     verification_status = "Verified ✓" if result[1] else "NOT VERIFIED"
     await message.answer(
-        f"👛 Your MineNova Wallet:\\n\\n{result[0]}\\n"
+        f"👛 Your MineNova Wallet:\n\n{result[0]}\n"
         f"Status: {verification_status}"
     )
 
