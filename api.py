@@ -3,10 +3,13 @@ import hmac
 import hashlib
 import json
 import time
+import secrets
 import urllib.request
 import urllib.parse
 
 import psycopg
+from eth_account import Account
+from eth_account.messages import encode_defunct
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -63,6 +66,28 @@ def init_db():
         db.execute("""
             ALTER TABLE users
             ADD COLUMN IF NOT EXISTS mining_days INTEGER DEFAULT 0
+        """)
+
+        db.execute("""
+            ALTER TABLE users
+            ADD COLUMN IF NOT EXISTS wallet_verified BOOLEAN NOT NULL DEFAULT FALSE
+        """)
+
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS wallet_challenges (
+                challenge_id TEXT PRIMARY KEY,
+                user_id BIGINT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+                wallet_address TEXT NOT NULL,
+                message TEXT NOT NULL,
+                expires_at DOUBLE PRECISION NOT NULL,
+                used BOOLEAN NOT NULL DEFAULT FALSE,
+                created_at DOUBLE PRECISION NOT NULL
+            )
+        """)
+
+        db.execute("""
+            CREATE INDEX IF NOT EXISTS idx_wallet_challenges_user
+            ON wallet_challenges(user_id, created_at DESC)
         """)
 
         db.execute("""
@@ -226,13 +251,16 @@ class TaskCreate(BaseModel):
     reward: int = Field(gt=0, le=100000)
 
 
-# ---------------- WALLET MODEL ----------------
+# ---------------- WALLET VERIFICATION MODELS ----------------
 
-class WalletUpdate(BaseModel):
-    wallet_address: str = Field(
-        min_length=42,
-        max_length=42
-    )
+class WalletChallengeRequest(BaseModel):
+    wallet_address: str = Field(min_length=42, max_length=42)
+
+
+class WalletVerifyRequest(BaseModel):
+    challenge_id: str = Field(min_length=20, max_length=100)
+    wallet_address: str = Field(min_length=42, max_length=42)
+    signature: str = Field(min_length=130, max_length=132)
 
 
 # ---------------- HOME ----------------
@@ -343,7 +371,20 @@ def get_my_referrals(request: Request):
         )
 
 
-# ---------------- WALLET API ----------------
+# ---------------- WALLET OWNERSHIP VERIFICATION ----------------
+
+BNB_TESTNET_CHAIN_ID = 97
+WALLET_CHALLENGE_TTL = 300
+
+
+def is_valid_evm_address(address: str) -> bool:
+    return (
+        isinstance(address, str)
+        and len(address) == 42
+        and address.startswith("0x")
+        and all(char in "0123456789abcdefABCDEF" for char in address[2:])
+    )
+
 
 @app.get("/wallet")
 def get_wallet(request: Request):
@@ -353,7 +394,7 @@ def get_wallet(request: Request):
         with get_db() as db:
             user = db.execute(
                 """
-                SELECT wallet_address
+                SELECT wallet_address, wallet_verified
                 FROM users
                 WHERE user_id = %s
                 """,
@@ -361,78 +402,150 @@ def get_wallet(request: Request):
             ).fetchone()
 
         if user is None:
-            raise HTTPException(
-                status_code=404,
-                detail="User not found"
-            )
+            raise HTTPException(status_code=404, detail="User not found")
 
         return {
             "success": True,
-            "wallet_address": user[0] or ""
+            "wallet_address": user[0] or "",
+            "wallet_verified": bool(user[1])
         }
 
     except HTTPException:
         raise
-
     except psycopg.Error:
-        raise HTTPException(
-            status_code=503,
-            detail="Database temporarily unavailable"
-        )
+        raise HTTPException(status_code=503, detail="Database temporarily unavailable")
 
 
-@app.post("/wallet")
-def save_wallet(wallet_data: WalletUpdate, request: Request):
+@app.post("/wallet/challenge")
+def create_wallet_challenge(challenge_data: WalletChallengeRequest, request: Request):
     user_id = get_telegram_user(request)
+    address = challenge_data.wallet_address.strip()
 
-    address = wallet_data.wallet_address.strip()
+    if not is_valid_evm_address(address):
+        raise HTTPException(status_code=400, detail="Invalid BNB Chain wallet address")
 
-    # Validate BNB Chain public wallet address format
-    if (
-        len(address) != 42
-        or not address.startswith("0x")
-        or any(
-            char not in "0123456789abcdefABCDEF"
-            for char in address[2:]
-        )
-    ):
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid wallet address. Enter a valid 0x address."
-        )
+    now = time.time()
+    challenge_id = secrets.token_urlsafe(32)
+    nonce = secrets.token_urlsafe(24)
+    expires_at = now + WALLET_CHALLENGE_TTL
+    message = (
+        "MineNova Wallet Ownership Verification\n"
+        "Domain: minenova.onrender.com\n"
+        f"Telegram User ID: {user_id}\n"
+        f"Wallet Address: {address}\n"
+        f"Chain ID: {BNB_TESTNET_CHAIN_ID}\n"
+        f"Nonce: {nonce}\n"
+        f"Issued At: {int(now)}\n"
+        f"Expiration Time: {int(expires_at)}\n"
+        "Purpose: Prove control of this wallet. No transaction will be sent."
+    )
 
     try:
         with get_db() as db:
-            result = db.execute(
+            user = db.execute(
+                "SELECT user_id FROM users WHERE user_id = %s",
+                (user_id,)
+            ).fetchone()
+            if user is None:
+                raise HTTPException(status_code=404, detail="User not found")
+
+            db.execute(
+                """
+                INSERT INTO wallet_challenges
+                (challenge_id, user_id, wallet_address, message, expires_at, created_at)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                """,
+                (challenge_id, user_id, address, message, expires_at, now)
+            )
+
+        return {
+            "success": True,
+            "challenge_id": challenge_id,
+            "message": message,
+            "expires_in": WALLET_CHALLENGE_TTL,
+            "chain_id": BNB_TESTNET_CHAIN_ID
+        }
+
+    except HTTPException:
+        raise
+    except psycopg.Error:
+        raise HTTPException(status_code=503, detail="Database temporarily unavailable")
+
+
+@app.post("/wallet/verify")
+def verify_wallet_signature(verification: WalletVerifyRequest, request: Request):
+    user_id = get_telegram_user(request)
+    address = verification.wallet_address.strip()
+
+    if not is_valid_evm_address(address):
+        raise HTTPException(status_code=400, detail="Invalid BNB Chain wallet address")
+
+    try:
+        with get_db() as db:
+            challenge = db.execute(
+                """
+                SELECT wallet_address, message, expires_at, used
+                FROM wallet_challenges
+                WHERE challenge_id = %s AND user_id = %s
+                FOR UPDATE
+                """,
+                (verification.challenge_id, user_id)
+            ).fetchone()
+
+            if challenge is None:
+                raise HTTPException(status_code=400, detail="Verification request not found. Please reconnect.")
+
+            challenge_address, message, expires_at, used = challenge
+
+            if used:
+                raise HTTPException(status_code=409, detail="This verification request was already used")
+
+            if time.time() > expires_at:
+                raise HTTPException(status_code=400, detail="Verification expired. Please try again.")
+
+            if challenge_address.lower() != address.lower():
+                raise HTTPException(status_code=400, detail="Wallet address does not match the challenge")
+
+            try:
+                recovered = Account.recover_message(
+                    encode_defunct(text=message),
+                    signature=verification.signature
+                )
+            except Exception:
+                raise HTTPException(status_code=400, detail="Invalid wallet signature")
+
+            if recovered.lower() != address.lower():
+                raise HTTPException(status_code=400, detail="Signature does not prove ownership of this wallet")
+
+            updated = db.execute(
                 """
                 UPDATE users
-                SET wallet_address = %s
+                SET wallet_address = %s, wallet_verified = TRUE
                 WHERE user_id = %s
-                RETURNING wallet_address
+                RETURNING wallet_address, wallet_verified
                 """,
                 (address, user_id)
             ).fetchone()
 
-        if result is None:
-            raise HTTPException(
-                status_code=404,
-                detail="User not found"
+            if updated is None:
+                raise HTTPException(status_code=404, detail="User not found")
+
+            db.execute(
+                "UPDATE wallet_challenges SET used = TRUE WHERE challenge_id = %s",
+                (verification.challenge_id,)
             )
 
         return {
             "success": True,
-            "wallet_address": result[0],
-            "message": "Wallet address saved successfully!"
+            "wallet_address": updated[0],
+            "wallet_verified": bool(updated[1]),
+            "message": "Wallet ownership verified successfully!"
         }
 
     except HTTPException:
         raise
-
     except psycopg.Error:
-        raise HTTPException(
-            status_code=503,
-            detail="Database temporarily unavailable"
-        )
+        raise HTTPException(status_code=503, detail="Database temporarily unavailable")
 
 
 # ---------------- MINING ----------------
