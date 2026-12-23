@@ -165,7 +165,7 @@ textarea{min-height:75px;resize:vertical}
   <div id="walletQrArea" class="hidden" style="text-align:center;margin-top:16px">
    <p>On another device, scan the QR in Trust Wallet. On this phone, tap the app link below.</p>
    <canvas id="walletQrCanvas" style="max-width:100%;background:#fff;padding:10px;border-radius:10px"></canvas>
-   <p><a id="trustWalletOpenLink" href="#" rel="noopener">OPEN TRUST WALLET APP</a></p>
+   <p><a id="trustWalletOpenLink" href="#" rel="noopener">OPEN TRUST WALLET SECURE LINK</a></p>
    <p><a id="trustWalletUniversalLink" href="#" target="_blank" rel="noopener">App link not working? Open secure link</a></p>
    <p id="walletPairingUri" class="message">Waiting for Trust Wallet pairing…</p>
   </div>
@@ -788,7 +788,7 @@ async function initMineNovaWalletProvider(){
  mineNovaWalletProvider=await EthereumProvider.init({
   projectId:WALLETCONNECT_PROJECT_ID,
   optionalChains:[BNB_WALLET_CHAIN_ID],
-  showQrModal:true,
+  showQrModal:false,
   methods:["personal_sign","eth_requestAccounts"],
   events:["chainChanged","accountsChanged"],
   rpcMap:{56:"https://bsc-dataseed.binance.org/"},
@@ -807,7 +807,7 @@ async function initMineNovaWalletProvider(){
   area.classList.remove("hidden");
   uriText.textContent="Pairing request ready. Tap OPEN TRUST WALLET APP and approve the connection.";
   const encodedUri=encodeURIComponent(uri);
-  link.href="trust://wc?uri="+encodedUri;
+  link.href="https://link.trustwallet.com/wc?uri="+encodedUri;
   universalLink.href="https://link.trustwallet.com/wc?uri="+encodedUri;
   try{
    if(!mineNovaQrCode){
