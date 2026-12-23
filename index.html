@@ -752,7 +752,7 @@ async function initMineNovaWalletProvider(){
   projectId:WALLETCONNECT_PROJECT_ID,
   optionalChains:[BNB_TESTNET_CHAIN_ID],
   showQrModal:false,
-  methods:["personal_sign"],
+  methods:["personal_sign","eth_requestAccounts"],
   events:["chainChanged","accountsChanged"],
   rpcMap:{97:"https://data-seed-prebsc-1-s1.binance.org:8545/"},
   metadata:{
