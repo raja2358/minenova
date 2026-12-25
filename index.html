@@ -156,24 +156,15 @@ textarea{min-height:75px;resize:vertical}
  <h1>Your Wallet</h1>
  <div class="card">
   <h3>Trust Wallet — BNB Smart Chain</h3>
-  <p>Connect your Trust Wallet and sign a one-time message to prove ownership. This does not send a transaction and does not cost gas.</p>
-  <button class="primary" id="connectWalletButton" onclick="connectTrustWallet()">CONNECT TRUST WALLET</button>
-  <p style="margin-top:18px">Or paste your BNB Chain wallet address manually:</p>
+  <p>Open Trust Wallet, copy your BNB Smart Chain (BEP-20) receiving address, and paste it below. Never share your recovery phrase or private key.</p>
+  <p style="margin-top:18px">Paste your BNB Chain wallet address:</p>
   <input id="manualWalletAddress" type="text" inputmode="text" autocomplete="off" spellcheck="false" maxlength="42" placeholder="0x... BNB Chain wallet address">
   <button class="secondary" id="saveManualWalletButton" onclick="saveManualWallet()">SAVE WALLET ADDRESS</button>
   <div id="walletMessage" class="message" role="status" aria-live="polite"></div>
-  <div id="walletQrArea" class="hidden" style="text-align:center;margin-top:16px">
-   <p>On another device, scan the QR in Trust Wallet. On this phone, tap the app link below.</p>
-   <canvas id="walletQrCanvas" style="max-width:100%;background:#fff;padding:10px;border-radius:10px"></canvas>
-   <p><a id="trustWalletOpenLink" href="#" rel="noopener">OPEN TRUST WALLET SECURE LINK</a></p>
-   <p><button class="secondary" type="button" id="openTrustWalletPairingButton" onclick="openTrustWalletPairing()">OPEN TRUST WALLET ON THIS PHONE</button></p>
-   <p><a id="trustWalletUniversalLink" href="#" target="_blank" rel="noopener" onclick="return openTrustWalletPairing(event)">Fallback: open secure connection link</a></p>
-   <p id="walletPairingUri" class="message">Waiting for Trust Wallet pairing…</p>
-  </div>
  </div>
  <div class="card">
   <h3>Wallet Verification Status</h3>
-  <div id="savedWalletAddress" class="wallet-address">No wallet verified yet.</div>
+  <div id="savedWalletAddress" class="wallet-address">No wallet address saved yet.</div>
   <p id="walletVerificationStatus">Not verified</p>
   <p>Never share your private key or recovery phrase. MineNova will never ask for them.</p>
  </div>
@@ -721,12 +712,7 @@ async function copyReferralLink(){
 }
 
 
-/* TRUST WALLET OWNERSHIP VERIFICATION */
-
-let mineNovaWalletProvider = null;
-let mineNovaQrCode = null;
-const WALLETCONNECT_PROJECT_ID = "d28590fc77a03ca039719aa42e78be9c";
-const BNB_WALLET_CHAIN_ID = 56;
+/* MANUAL TRUST WALLET ADDRESS SAVING */
 
 function setWalletMessage(message){
  const el=document.getElementById("walletMessage");
@@ -742,9 +728,9 @@ async function loadWallet(){
   if(!response.ok)throw new Error(data.detail||"Could not load wallet");
   if(data.wallet_address){
    saved.textContent=data.wallet_address;
-   status.textContent=data.wallet_verified ? "Verified ✓" : "Saved earlier — ownership NOT verified";
+   status.textContent=data.wallet_verified ? "Verified ✓" : "Saved — ownership not verified";
   }else{
-   saved.textContent="No wallet verified yet.";
+   saved.textContent="No wallet address saved yet.";
    status.textContent="Not verified";
   }
  }catch(error){
@@ -771,7 +757,7 @@ async function saveManualWallet(){
   });
   const data=await response.json();
   if(!response.ok)throw new Error(data.detail||"Could not save wallet address");
-  setWalletMessage(data.message||"Wallet address saved.");
+  setWalletMessage(data.message||"Wallet address saved. Ownership is not verified.");
   input.value="";
   await loadWallet();
  }catch(error){
@@ -779,126 +765,6 @@ async function saveManualWallet(){
  }finally{
   button.disabled=false;
   button.textContent="SAVE WALLET ADDRESS";
- }
-}
-
-
-function openTrustWalletPairing(event){
- if(event && typeof event.preventDefault==="function")event.preventDefault();
- const link=document.getElementById("trustWalletOpenLink");
- const url=link && link.href;
- if(!url || url==="#" || !/^trust:\/\/wc\?uri=/i.test(url)){
-  setWalletMessage("WalletConnect request is not ready yet. Tap CONNECT TRUST WALLET first and wait for the QR code.");
-  return false;
- }
- setWalletMessage("Opening the WalletConnect request directly in Trust Wallet...");
- // Use Trust Wallet's app URI scheme. Telegram openLink() opens HTTPS links
- // in an in-app browser and can prevent the wallet hand-off.
- window.location.href=url;
- return false;
-}
-
-async function initMineNovaWalletProvider(){
- if(mineNovaWalletProvider)return mineNovaWalletProvider;
- const {EthereumProvider}=await import("https://esm.sh/@walletconnect/ethereum-provider@2.26.2?bundle");
- mineNovaWalletProvider=await EthereumProvider.init({
-  projectId:WALLETCONNECT_PROJECT_ID,
-  chains:[BNB_WALLET_CHAIN_ID],
-  optionalChains:[],
-  showQrModal:true,
-  qrModalOptions:{
-   mobileLinks:["trust"],
-   desktopLinks:["trust"]
-  },
-  methods:["personal_sign","eth_requestAccounts"],
-  events:["chainChanged","accountsChanged"],
-  rpcMap:{56:"https://bsc-dataseed.binance.org/"},
-  metadata:{
-   name:"MineNova",
-   description:"MineNova wallet ownership verification",
-   url:"https://raja2358.github.io/minenova/",
-   icons:["https://raja2358.github.io/minenova/favicon.ico"]
-  }
- });
- mineNovaWalletProvider.on("display_uri",async(uri)=>{
-  const area=document.getElementById("walletQrArea");
-  const link=document.getElementById("trustWalletOpenLink");
-  const universalLink=document.getElementById("trustWalletUniversalLink");
-  const uriText=document.getElementById("walletPairingUri");
-  area.classList.remove("hidden");
-  uriText.textContent="Pairing request ready. Tap OPEN TRUST WALLET APP and approve the connection.";
-  const encodedUri=encodeURIComponent(uri);
-  link.href="trust://wc?uri="+encodedUri;
-  universalLink.href="https://link.trustwallet.com/wc?uri="+encodedUri;
-  try{
-   if(!mineNovaQrCode){
-    const mod=await import("https://esm.sh/qrcode@1.5.4");
-    mineNovaQrCode=mod.default||mod;
-   }
-   await mineNovaQrCode.toCanvas(document.getElementById("walletQrCanvas"),uri,{width:240,margin:2});
-  }catch(qrError){
-   console.error("QR rendering failed:",qrError);
-   uriText.textContent="QR unavailable. Tap OPEN TRUST WALLET APP or use the secure link.";
-  }
- });
- return mineNovaWalletProvider;
-}
-
-async function connectTrustWallet(){
- const button=document.getElementById("connectWalletButton");
- const area=document.getElementById("walletQrArea");
- button.disabled=true;
- button.textContent="CONNECTING...";
- area.classList.add("hidden");
- setWalletMessage("Connecting to Trust Wallet...");
- try{
-  const provider=await initMineNovaWalletProvider();
-  await provider.connect();
-  const accounts=await provider.request({method:"eth_requestAccounts"});
-  const address=accounts && accounts[0];
-  if(!address)throw new Error("No wallet account was returned. Please try again.");
-  const chainHex=await provider.request({method:"eth_chainId"});
-  if(parseInt(chainHex,16)!==BNB_WALLET_CHAIN_ID){
-   throw new Error("Please select BNB Smart Chain (Chain ID 56) in Trust Wallet, then reconnect.");
-  }
-
-  setWalletMessage("Wallet connected. Preparing secure verification...");
-  const challengeResponse=await fetch(API_BASE+"/wallet/challenge",{
-   method:"POST",
-   headers:authHeaders(),
-   body:JSON.stringify({wallet_address:address})
-  });
-  const challenge=await challengeResponse.json();
-  if(!challengeResponse.ok)throw new Error(challenge.detail||"Could not create verification challenge");
-
-  setWalletMessage("Please approve the signature request in Trust Wallet. No transaction or gas fee.");
-  const messageHex="0x"+Array.from(new TextEncoder().encode(challenge.message)).map(b=>b.toString(16).padStart(2,"0")).join("");
-  const signature=await provider.request({
-   method:"personal_sign",
-   params:[messageHex,address]
-  });
-
-  const verifyResponse=await fetch(API_BASE+"/wallet/verify",{
-   method:"POST",
-   headers:authHeaders(),
-   body:JSON.stringify({
-    challenge_id:challenge.challenge_id,
-    wallet_address:address,
-    signature:signature
-   })
-  });
-  const result=await verifyResponse.json();
-  if(!verifyResponse.ok)throw new Error(result.detail||"Wallet verification failed");
-
-  area.classList.add("hidden");
-  setWalletMessage("✓ Wallet ownership verified successfully!");
-  await loadWallet();
- }catch(error){
-  console.error("Trust Wallet verification error:",error);
-  setWalletMessage(error.message||"Wallet connection failed. Please try again.");
- }finally{
-  button.disabled=false;
-  button.textContent="CONNECT TRUST WALLET";
  }
 }
 
