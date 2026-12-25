@@ -808,7 +808,7 @@ async function initMineNovaWalletProvider(){
   area.classList.remove("hidden");
   uriText.textContent="Pairing request ready. Tap OPEN TRUST WALLET APP and approve the connection.";
   const encodedUri=encodeURIComponent(uri);
-  link.href="https://link.trustwallet.com/wc?uri="+encodedUri;
+  link.href="trust://wc?uri="+encodedUri;
   universalLink.href="https://link.trustwallet.com/wc?uri="+encodedUri;
   try{
    if(!mineNovaQrCode){
