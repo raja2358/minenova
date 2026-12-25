@@ -1,4 +1,5 @@
 import os
+import asyncio
 import hmac
 import hashlib
 import json
@@ -135,8 +136,36 @@ def init_db():
 
 
 @app.on_event("startup")
-def startup_event():
+async def startup_event():
     init_db()
+
+    # Run Telegram polling alongside the FastAPI service.
+    from bot import bot as telegram_bot, dp as telegram_dispatcher
+
+    app.state.telegram_bot = telegram_bot
+    app.state.telegram_dispatcher = telegram_dispatcher
+    app.state.telegram_task = asyncio.create_task(
+        telegram_dispatcher.start_polling(telegram_bot)
+    )
+
+
+@app.on_event("shutdown")
+async def shutdown_event():
+    task = getattr(app.state, "telegram_task", None)
+    dispatcher = getattr(app.state, "telegram_dispatcher", None)
+
+    if task is not None:
+        if dispatcher is not None and not task.done():
+            try:
+                await dispatcher.stop_polling()
+            except RuntimeError:
+                pass
+        if not task.done():
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
 
 
 # ---------------- ADMIN DASHBOARD ----------------
