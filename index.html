@@ -162,7 +162,7 @@ textarea{min-height:75px;resize:vertical}
   <button class="secondary" id="saveManualWalletButton" onclick="saveManualWallet()">SAVE WALLET ADDRESS</button>
   <div id="walletMessage" class="message" role="status" aria-live="polite"></div>
  </div>
- <div class="card">
+ <div class="card" id="memberPaymentCard" style="display:none">
   <h3>Pay Claim Fee — 8 USDT</h3>
   <p>Network: BNB Smart Chain (BEP-20). Send exactly 8 USDT to the receiving address below. Do not send on another network.</p>
   <div id="paymentReceivingAddress" class="wallet-address">Loading receiving address...</div>
@@ -884,6 +884,13 @@ async function loadPaymentInfo(){
   const history=await historyResponse.json();
   if(!configResponse.ok)throw new Error(config.detail||"Payment details unavailable");
   if(!historyResponse.ok)throw new Error(history.detail||"Payment history unavailable");
+  const paymentCard=document.getElementById("memberPaymentCard");
+  if(!config.enabled){
+   if(paymentCard)paymentCard.style.display="none";
+   mineNovaReceivingAddress="";
+   return;
+  }
+  if(paymentCard)paymentCard.style.display="";
   mineNovaReceivingAddress=config.receiving_address;
   addressEl.textContent=mineNovaReceivingAddress;
   historyEl.innerHTML="<h4>Your payment submissions</h4>";
