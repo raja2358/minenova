@@ -274,9 +274,9 @@ async def referral_command(message: Message):
 @dp.message(Command("wallet"))
 async def wallet_command(message: Message):
     await message.answer(
-        "👛 MineNova Wallet Verification\n\n"
-        "For security, wallet addresses must be verified by signing a one-time message.\n"
-        "Open MineNova using the button below and connect Trust Wallet from the Wallet page.\n\n"
+        "👛 MineNova Wallet\n\n"
+        "Open MineNova and save your public BNB Smart Chain (BEP-20) receiving address on the Wallet page.\n"
+        "Manual address saving does not verify ownership. Final eligibility and distribution checks will be announced before the claim period.\n\n"
         "⚠️ Never share your private key or recovery phrase.",
         reply_markup=InlineKeyboardMarkup(
             inline_keyboard=[
