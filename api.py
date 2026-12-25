@@ -92,6 +92,20 @@ def init_db():
         """)
 
         db.execute("""
+            CREATE TABLE IF NOT EXISTS system_settings (
+                setting_key TEXT PRIMARY KEY,
+                setting_value TEXT NOT NULL,
+                updated_at DOUBLE PRECISION NOT NULL,
+                updated_by BIGINT
+            )
+        """)
+        db.execute("""
+            INSERT INTO system_settings (setting_key, setting_value, updated_at)
+            VALUES ('claim_enabled', 'false', %s)
+            ON CONFLICT (setting_key) DO NOTHING
+        """, (time.time(),))
+
+        db.execute("""
             CREATE TABLE IF NOT EXISTS eth_payment_intents (
                 intent_id TEXT PRIMARY KEY,
                 user_id BIGINT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
@@ -1168,9 +1182,90 @@ def get_live_eth_usd_price() -> Decimal:
         raise HTTPException(status_code=502, detail="Live ETH/USD quote is temporarily unavailable")
 
 
+def claims_are_enabled(db=None) -> bool:
+    if db is not None:
+        row = db.execute("SELECT setting_value FROM system_settings WHERE setting_key = 'claim_enabled'").fetchone()
+        return bool(row and str(row[0]).lower() == "true")
+    with get_db() as conn:
+        row = conn.execute("SELECT setting_value FROM system_settings WHERE setting_key = 'claim_enabled'").fetchone()
+    return bool(row and str(row[0]).lower() == "true")
+
+
+class ClaimSettingsRequest(BaseModel):
+    enabled: bool
+
+
+@app.get("/campaign/status")
+def campaign_status():
+    enabled = claims_are_enabled()
+    return {"claim_enabled": enabled}
+
+
+@app.get("/admin/dashboard")
+def admin_dashboard(request: Request):
+    admin_id = get_telegram_user(request)
+    require_admin(admin_id)
+    try:
+        with get_db() as db:
+            stats = db.execute("""
+                SELECT COUNT(*), COALESCE(SUM(balance), 0),
+                       COUNT(*) FILTER (WHERE mining_days >= 1),
+                       COUNT(*) FILTER (WHERE wallet_verified = TRUE),
+                       COUNT(*) FILTER (WHERE mining_days >= 15)
+                FROM users
+            """).fetchone()
+            users = db.execute("""
+                SELECT user_id, username, balance, mining_days, wallet_address, wallet_verified
+                FROM users ORDER BY balance DESC, user_id
+            """).fetchall()
+            payments = db.execute("""
+                SELECT intent_id, user_id, wallet_address, amount_wei, eth_usd_price,
+                       status, tx_hash, created_at, paid_at
+                FROM eth_payment_intents ORDER BY created_at DESC LIMIT 200
+            """).fetchall()
+            enabled = claims_are_enabled(db)
+        return {
+            "claim_enabled": enabled,
+            "stats": {"total_members": stats[0], "total_points": stats[1],
+                      "members_mined": stats[2], "verified_wallets": stats[3],
+                      "members_at_15_days": stats[4]},
+            "members": [{"user_id": r[0], "username": r[1], "balance": r[2],
+                         "mining_days": r[3] or 0, "wallet_address": r[4] or "",
+                         "wallet_verified": bool(r[5])} for r in users],
+            "eth_payments": [{"intent_id": r[0], "user_id": r[1], "wallet_address": r[2],
+                              "amount_wei": str(r[3]), "eth_usd_price": str(r[4]),
+                              "status": r[5], "tx_hash": r[6] or "",
+                              "created_at": r[7], "paid_at": r[8]} for r in payments]
+        }
+    except psycopg.Error:
+        raise HTTPException(status_code=503, detail="Database temporarily unavailable")
+
+
+@app.post("/admin/claim-settings")
+def update_claim_settings(settings: ClaimSettingsRequest, request: Request):
+    admin_id = get_telegram_user(request)
+    require_admin(admin_id)
+    try:
+        with get_db() as db:
+            db.execute("""
+                INSERT INTO system_settings (setting_key, setting_value, updated_at, updated_by)
+                VALUES ('claim_enabled', %s, %s, %s)
+                ON CONFLICT (setting_key) DO UPDATE
+                SET setting_value = EXCLUDED.setting_value,
+                    updated_at = EXCLUDED.updated_at,
+                    updated_by = EXCLUDED.updated_by
+            """, ("true" if settings.enabled else "false", time.time(), admin_id))
+        return {"success": True, "claim_enabled": settings.enabled,
+                "message": "Member claim/payment visibility is now " + ("ON" if settings.enabled else "OFF")}
+    except psycopg.Error:
+        raise HTTPException(status_code=503, detail="Database temporarily unavailable")
+
+
 @app.post("/payments/eth/quote")
 def create_eth_payment_quote(request: Request):
     user_id = get_telegram_user(request)
+    if not claims_are_enabled():
+        raise HTTPException(status_code=403, detail="Claim and payment window is not open yet.")
     if not is_valid_evm_address(ETH_TREASURY_ADDRESS):
         raise HTTPException(status_code=503, detail="ETH treasury address is not configured correctly")
     try:
@@ -1209,6 +1304,8 @@ def create_eth_payment_quote(request: Request):
 @app.post("/payments/eth/verify")
 def verify_eth_payment(payment: EthPaymentVerifyRequest, request: Request):
     user_id = get_telegram_user(request)
+    if not claims_are_enabled():
+        raise HTTPException(status_code=403, detail="Claim and payment window is not open yet.")
     tx_hash = payment.tx_hash.lower()
     try:
         with get_db() as db:
