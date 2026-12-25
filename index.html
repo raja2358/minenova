@@ -810,6 +810,11 @@ async function initMineNovaWalletProvider(){
   const encodedUri=encodeURIComponent(uri);
   link.href="trust://wc?uri="+encodedUri;
   universalLink.href="https://link.trustwallet.com/wc?uri="+encodedUri;
+  // On Android mobile, hand the WalletConnect pairing request directly to Trust Wallet.
+  const isAndroidMobile=/Android/i.test(navigator.userAgent);
+  if(isAndroidMobile){
+   window.location.href=link.href;
+  }
   try{
    if(!mineNovaQrCode){
     const mod=await import("https://esm.sh/qrcode@1.5.4");
