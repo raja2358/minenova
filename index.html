@@ -790,6 +790,10 @@ async function initMineNovaWalletProvider(){
   chains:[BNB_WALLET_CHAIN_ID],
   optionalChains:[],
   showQrModal:true,
+  qrModalOptions:{
+   mobileLinks:["trust"],
+   desktopLinks:["trust"]
+  },
   methods:["personal_sign","eth_requestAccounts"],
   events:["chainChanged","accountsChanged"],
   rpcMap:{56:"https://bsc-dataseed.binance.org/"},
@@ -810,11 +814,6 @@ async function initMineNovaWalletProvider(){
   const encodedUri=encodeURIComponent(uri);
   link.href="trust://wc?uri="+encodedUri;
   universalLink.href="https://link.trustwallet.com/wc?uri="+encodedUri;
-  // On Android mobile, hand the WalletConnect pairing request directly to Trust Wallet.
-  const isAndroidMobile=/Android/i.test(navigator.userAgent);
-  if(isAndroidMobile){
-   window.location.href=link.href;
-  }
   try{
    if(!mineNovaQrCode){
     const mod=await import("https://esm.sh/qrcode@1.5.4");
