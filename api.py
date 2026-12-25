@@ -187,7 +187,7 @@ def admin_dashboard(request: Request):
                 "wallet_verified": bool(row[5])
             } for row in members],
             "payments": [],
-            "payments_note": "On-chain BNB/USDT/ETH payment tracking is not active until the claim contract is deployed and payment verification is connected."
+            "payments_note": "Members can submit an 8 USDT BEP-20 transaction hash. Admin must verify each payment on BscScan before approving. Approval does not automatically send NOVA."
         }
     except psycopg.Error:
         raise HTTPException(status_code=503, detail="Database temporarily unavailable")
