@@ -163,6 +163,19 @@ textarea{min-height:75px;resize:vertical}
   <div id="walletMessage" class="message" role="status" aria-live="polite"></div>
  </div>
  <div class="card">
+  <h3>Pay Claim Fee — 8 USDT</h3>
+  <p>Network: BNB Smart Chain (BEP-20). Send exactly 8 USDT to the receiving address below. Do not send on another network.</p>
+  <div id="paymentReceivingAddress" class="wallet-address">Loading receiving address...</div>
+  <button class="secondary" type="button" onclick="copyPaymentAddress()">COPY RECEIVING ADDRESS</button>
+  <p>After sending, enter your sending wallet address and BscScan transaction hash:</p>
+  <input id="paymentSenderWallet" type="text" maxlength="42" placeholder="Your sending wallet address (0x...)">
+  <input id="paymentTxHash" type="text" maxlength="66" placeholder="Transaction hash (0x...)">
+  <button class="primary" id="submitPaymentButton" onclick="submitPayment()">SUBMIT PAYMENT</button>
+  <div id="paymentMessage" class="message" role="status" aria-live="polite"></div>
+  <div id="memberPaymentHistory"></div>
+  <p class="message">Payment is manually checked by MineNova admin. Submitting a TXID does not mean payment is approved or tokens have been sent.</p>
+ </div>
+ <div class="card">
   <h3>NOVA Withdraw / Claim</h3>
   <p>Your NOVA claim option will become available after the 15-day mining campaign ends and the token distribution schedule, eligible rewards, and claim contract have been finalized and checked.</p>
   <button class="primary" id="novaWithdrawButton" type="button" disabled>WITHDRAW / CLAIM — COMING SOON</button>
@@ -188,6 +201,11 @@ textarea{min-height:75px;resize:vertical}
  <div class="card admin-card">
   <h3>All Members</h3>
   <div id="adminMembers"><p>Loading members...</p></div>
+ </div>
+ <div class="card admin-card">
+  <h3>Member Payments — 8 USDT</h3>
+  <button class="secondary" onclick="loadAdminPayments()">REFRESH PAYMENTS</button>
+  <div id="adminPayments">Loading payment submissions...</div>
  </div>
  <div class="card admin-card">
   <h3>Payment / Claim Status</h3>
@@ -272,9 +290,9 @@ function showPage(id,button){
 
  if(id==="refer")loadReferrals();
 
- if(id==="wallet")loadWallet();
+ if(id==="wallet"){loadWallet();loadPaymentInfo();}
 
- if(id==="admin")loadAdminDashboard();
+ if(id==="admin"){loadAdminDashboard();loadAdminPayments();}
 
 }
 
@@ -848,6 +866,106 @@ async function loadAdminDashboard(){
   statsEl.textContent="Dashboard unavailable: "+error.message;
   membersEl.textContent=error.message;
  }
+}
+
+
+/* SIMPLE USDT PAYMENT */
+let mineNovaReceivingAddress = "";
+
+async function loadPaymentInfo(){
+ const addressEl=document.getElementById("paymentReceivingAddress");
+ const historyEl=document.getElementById("memberPaymentHistory");
+ try{
+  const [configResponse,historyResponse]=await Promise.all([
+   fetch(API_BASE+"/payments/config"),
+   fetch(API_BASE+"/payments/me",{headers:authHeaders()})
+  ]);
+  const config=await configResponse.json();
+  const history=await historyResponse.json();
+  if(!configResponse.ok)throw new Error(config.detail||"Payment details unavailable");
+  if(!historyResponse.ok)throw new Error(history.detail||"Payment history unavailable");
+  mineNovaReceivingAddress=config.receiving_address;
+  addressEl.textContent=mineNovaReceivingAddress;
+  historyEl.innerHTML="<h4>Your payment submissions</h4>";
+  if(!history.payments.length){historyEl.textContent="No payment submitted yet.";return;}
+  history.payments.forEach(p=>{
+   const line=document.createElement("p");
+   line.textContent="#"+p.id+" — "+p.amount_usdt+" USDT — "+p.status.toUpperCase()+" — "+p.tx_hash;
+   historyEl.append(line);
+  });
+ }catch(error){addressEl.textContent=error.message;historyEl.textContent="";}
+}
+
+async function copyPaymentAddress(){
+ if(!mineNovaReceivingAddress){await loadPaymentInfo();}
+ if(!mineNovaReceivingAddress)return;
+ try{
+  await navigator.clipboard.writeText(mineNovaReceivingAddress);
+  document.getElementById("paymentMessage").textContent="Receiving address copied.";
+ }catch(error){
+  document.getElementById("paymentMessage").textContent="Please copy the receiving address shown above.";
+ }
+}
+
+async function submitPayment(){
+ const button=document.getElementById("submitPaymentButton");
+ const message=document.getElementById("paymentMessage");
+ const sender_wallet=document.getElementById("paymentSenderWallet").value.trim();
+ const tx_hash=document.getElementById("paymentTxHash").value.trim();
+ if(!/^0x[a-fA-F0-9]{40}$/.test(sender_wallet)){message.textContent="Enter your valid sending wallet address.";return;}
+ if(!/^0x[a-fA-F0-9]{64}$/.test(tx_hash)){message.textContent="Enter a valid BscScan transaction hash.";return;}
+ button.disabled=true;button.textContent="SUBMITTING...";
+ try{
+  const response=await fetch(API_BASE+"/payments/submit",{method:"POST",headers:authHeaders(),body:JSON.stringify({sender_wallet,tx_hash})});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||"Could not submit payment");
+  message.textContent=data.message;
+  document.getElementById("paymentTxHash").value="";
+  await loadPaymentInfo();
+ }catch(error){message.textContent=error.message;}
+ finally{button.disabled=false;button.textContent="SUBMIT PAYMENT";}
+}
+
+async function loadAdminPayments(){
+ const list=document.getElementById("adminPayments");
+ if(!list)return;
+ list.textContent="Loading payment submissions...";
+ try{
+  const response=await fetch(API_BASE+"/admin/payments",{headers:authHeaders()});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||"Could not load payments");
+  list.innerHTML="";
+  if(!data.payments.length){list.textContent="No payment submissions yet.";return;}
+  data.payments.forEach(p=>{
+   const card=document.createElement("div");card.className="card";
+   const info=document.createElement("p");
+   info.textContent="#"+p.id+" | "+(p.username?"@"+p.username:"Member")+" | ID "+p.user_id+" | "+p.amount_usdt+" USDT | "+p.status.toUpperCase();
+   const wallet=document.createElement("p");wallet.className="wallet-address";wallet.textContent="Sender: "+p.sender_wallet;
+   const tx=document.createElement("p");tx.className="wallet-address";tx.textContent="TXID: "+p.tx_hash;
+   const link=document.createElement("a");link.href="https://bscscan.com/tx/"+encodeURIComponent(p.tx_hash);link.target="_blank";link.rel="noopener";link.textContent="OPEN ON BSCSCAN";
+   card.append(info,wallet,tx,link);
+   if(p.status==="pending"){
+    const actions=document.createElement("div");actions.className="row-actions";
+    const approve=document.createElement("button");approve.className="approve";approve.textContent="APPROVE";
+    approve.onclick=()=>reviewMemberPayment(p.id,"approve");
+    const reject=document.createElement("button");reject.className="reject";reject.textContent="REJECT";
+    reject.onclick=()=>reviewMemberPayment(p.id,"reject");
+    actions.append(approve,reject);card.append(actions);
+   }
+   list.append(card);
+  });
+ }catch(error){list.textContent=error.message;}
+}
+
+async function reviewMemberPayment(paymentId,action){
+ if(!confirm("First verify on BscScan that exactly 8 USDT was received at MineNova's address on BNB Smart Chain. "+action.toUpperCase()+" this payment?"))return;
+ try{
+  const response=await fetch(API_BASE+"/admin/payments/"+paymentId+"/"+action,{method:"POST",headers:authHeaders()});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||"Payment review failed");
+  alert(data.message);
+  await loadAdminPayments();
+ }catch(error){alert(error.message);}
 }
 
 
