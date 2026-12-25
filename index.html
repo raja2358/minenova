@@ -785,23 +785,16 @@ async function saveManualWallet(){
 
 function openTrustWalletPairing(event){
  if(event && typeof event.preventDefault==="function")event.preventDefault();
- const link=document.getElementById("trustWalletUniversalLink");
+ const link=document.getElementById("trustWalletOpenLink");
  const url=link && link.href;
- if(!url || url==="#" || !/^https:\/\/link\.trustwallet\.com\/wc\?uri=/i.test(url)){
-  setWalletMessage("WalletConnect request is not ready yet. Tap CONNECT TRUST WALLET first.");
+ if(!url || url==="#" || !/^trust:\/\/wc\?uri=/i.test(url)){
+  setWalletMessage("WalletConnect request is not ready yet. Tap CONNECT TRUST WALLET first and wait for the QR code.");
   return false;
  }
- setWalletMessage("Opening the secure WalletConnect request in Trust Wallet...");
- try{
-  if(tg && typeof tg.openLink==="function"){
-   tg.openLink(url);
-  }else{
-   window.location.href=url;
-  }
- }catch(error){
-  console.error("Could not open Trust Wallet deep link:",error);
-  setWalletMessage("Could not open Trust Wallet. Please use the QR code or try again.");
- }
+ setWalletMessage("Opening the WalletConnect request directly in Trust Wallet...");
+ // Use Trust Wallet's app URI scheme. Telegram openLink() opens HTTPS links
+ // in an in-app browser and can prevent the wallet hand-off.
+ window.location.href=url;
  return false;
 }
 
