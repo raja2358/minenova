@@ -121,6 +121,60 @@ def startup_event():
     init_db()
 
 
+# ---------------- ADMIN DASHBOARD ----------------
+
+@app.get("/admin/dashboard")
+def admin_dashboard(request: Request):
+    admin_id = get_telegram_user(request)
+    require_admin(admin_id)
+    try:
+        with get_db() as db:
+            stats = db.execute("""
+                SELECT COUNT(*),
+                       COALESCE(SUM(balance), 0),
+                       COUNT(*) FILTER (WHERE COALESCE(mining_days, 0) > 0),
+                       COUNT(*) FILTER (WHERE wallet_verified = TRUE),
+                       COUNT(*) FILTER (WHERE COALESCE(mining_days, 0) >= 15)
+                FROM users
+            """).fetchone()
+            members = db.execute("""
+                SELECT user_id, username, balance, mining_days, wallet_address, wallet_verified
+                FROM users
+                ORDER BY balance DESC, user_id ASC
+            """).fetchall()
+            task_stats = db.execute("""
+                SELECT COUNT(*) FILTER (WHERE status = 'pending'),
+                       COUNT(*) FILTER (WHERE status = 'approved'),
+                       COUNT(*) FILTER (WHERE status = 'rejected')
+                FROM user_tasks
+            """).fetchone()
+        return {
+            "success": True,
+            "stats": {
+                "total_members": stats[0],
+                "total_points": stats[1],
+                "members_mined": stats[2],
+                "verified_wallets": stats[3],
+                "members_at_15_days": stats[4],
+                "pending_tasks": task_stats[0],
+                "approved_tasks": task_stats[1],
+                "rejected_tasks": task_stats[2]
+            },
+            "members": [{
+                "user_id": row[0],
+                "username": row[1] or "",
+                "balance": row[2] or 0,
+                "mining_days": row[3] or 0,
+                "wallet_address": row[4] or "",
+                "wallet_verified": bool(row[5])
+            } for row in members],
+            "payments": [],
+            "payments_note": "On-chain BNB/USDT/ETH payment tracking is not active until the claim contract is deployed and payment verification is connected."
+        }
+    except psycopg.Error:
+        raise HTTPException(status_code=503, detail="Database temporarily unavailable")
+
+
 # ---------------- TELEGRAM VERIFICATION ----------------
 
 def verify_telegram_data(init_data: str):
