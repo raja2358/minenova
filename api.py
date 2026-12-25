@@ -115,6 +115,24 @@ def init_db():
             )
         """)
 
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS payment_submissions (
+                id BIGSERIAL PRIMARY KEY,
+                user_id BIGINT NOT NULL REFERENCES users(user_id),
+                amount_usdt NUMERIC(12, 2) NOT NULL DEFAULT 8.00,
+                sender_wallet TEXT NOT NULL,
+                tx_hash TEXT NOT NULL UNIQUE,
+                status TEXT NOT NULL DEFAULT 'pending',
+                created_at DOUBLE PRECISION NOT NULL,
+                reviewed_at DOUBLE PRECISION,
+                reviewed_by BIGINT
+            )
+        """)
+        db.execute("""
+            CREATE INDEX IF NOT EXISTS idx_payment_submissions_status
+            ON payment_submissions(status, created_at DESC)
+        """)
+
 
 @app.on_event("startup")
 def startup_event():
@@ -319,6 +337,131 @@ class WalletVerifyRequest(BaseModel):
     challenge_id: str = Field(min_length=20, max_length=100)
     wallet_address: str = Field(min_length=42, max_length=42)
     signature: str = Field(min_length=130, max_length=132)
+
+ 
+class PaymentSubmitRequest(BaseModel):
+    sender_wallet: str = Field(min_length=42, max_length=42)
+    tx_hash: str = Field(min_length=66, max_length=66)
+
+
+# ---------------- SIMPLE USDT PAYMENT ----------------
+# Public receiving address supplied by the project owner. Only public address is stored here.
+PAYMENT_RECEIVING_ADDRESS = "0xd1c5C019991729b5874Fd78950aaD999d6113B56"
+PAYMENT_AMOUNT_USDT = 8.00
+PAYMENT_NETWORK = "BNB Smart Chain (BEP-20)"
+
+
+@app.get("/payments/config")
+def payment_config():
+    return {
+        "success": True,
+        "amount_usdt": PAYMENT_AMOUNT_USDT,
+        "network": PAYMENT_NETWORK,
+        "receiving_address": PAYMENT_RECEIVING_ADDRESS
+    }
+
+
+@app.get("/payments/me")
+def my_payment_submissions(request: Request):
+    user_id = get_telegram_user(request)
+    try:
+        with get_db() as db:
+            rows = db.execute("""
+                SELECT id, amount_usdt, sender_wallet, tx_hash, status, created_at
+                FROM payment_submissions
+                WHERE user_id = %s
+                ORDER BY created_at DESC
+                LIMIT 20
+            """, (user_id,)).fetchall()
+        return {"success": True, "payments": [{
+            "id": row[0], "amount_usdt": float(row[1]),
+            "sender_wallet": row[2], "tx_hash": row[3],
+            "status": row[4], "created_at": row[5]
+        } for row in rows]}
+    except psycopg.Error:
+        raise HTTPException(status_code=503, detail="Database temporarily unavailable")
+
+
+@app.post("/payments/submit")
+def submit_payment(payment: PaymentSubmitRequest, request: Request):
+    user_id = get_telegram_user(request)
+    sender_wallet = payment.sender_wallet.strip()
+    tx_hash = payment.tx_hash.strip()
+    if not is_valid_evm_address(sender_wallet):
+        raise HTTPException(status_code=400, detail="Enter a valid BNB Chain sender wallet address")
+    if not (tx_hash.startswith("0x") and all(c in "0123456789abcdefABCDEF" for c in tx_hash[2:])):
+        raise HTTPException(status_code=400, detail="Enter a valid  transaction hash")
+    try:
+        with get_db() as db:
+            exists = db.execute("SELECT user_id FROM users WHERE user_id = %s", (user_id,)).fetchone()
+            if exists is None:
+                raise HTTPException(status_code=404, detail="Member account not found")
+            row = db.execute("""
+                INSERT INTO payment_submissions
+                (user_id, amount_usdt, sender_wallet, tx_hash, status, created_at)
+                VALUES (%s, %s, %s, %s, 'pending', %s)
+                RETURNING id
+            """, (user_id, PAYMENT_AMOUNT_USDT, sender_wallet, tx_hash, time.time())).fetchone()
+        return {"success": True, "payment_id": row[0], "status": "pending",
+                "message": "Payment TXID submitted. Admin will verify it on BscScan."}
+    except psycopg.errors.UniqueViolation:
+        raise HTTPException(status_code=409, detail="This transaction hash has already been submitted")
+    except HTTPException:
+        raise
+    except psycopg.Error:
+        raise HTTPException(status_code=503, detail="Database temporarily unavailable")
+
+
+@app.get("/admin/payments")
+def admin_list_payments(request: Request):
+    admin_id = get_telegram_user(request)
+    require_admin(admin_id)
+    try:
+        with get_db() as db:
+            rows = db.execute("""
+                SELECT p.id, p.user_id, u.username, p.amount_usdt,
+                       p.sender_wallet, p.tx_hash, p.status, p.created_at
+                FROM payment_submissions p
+                JOIN users u ON u.user_id = p.user_id
+                ORDER BY CASE WHEN p.status = 'pending' THEN 0 ELSE 1 END, p.created_at DESC
+                LIMIT 200
+            """).fetchall()
+        return {"success": True, "payments": [{
+            "id": row[0], "user_id": row[1], "username": row[2] or "",
+            "amount_usdt": float(row[3]), "sender_wallet": row[4],
+            "tx_hash": row[5], "status": row[6], "created_at": row[7]
+        } for row in rows]}
+    except psycopg.Error:
+        raise HTTPException(status_code=503, detail="Database temporarily unavailable")
+
+
+@app.post("/admin/payments/{payment_id}/{action}")
+def review_payment(payment_id: int, action: str, request: Request):
+    admin_id = get_telegram_user(request)
+    require_admin(admin_id)
+    if action not in ("approve", "reject"):
+        raise HTTPException(status_code=400, detail="Action must be approve or reject")
+    new_status = "approved" if action == "approve" else "rejected"
+    try:
+        with get_db() as db:
+            row = db.execute("""
+                SELECT status FROM payment_submissions
+                WHERE id = %s FOR UPDATE
+            """, (payment_id,)).fetchone()
+            if row is None:
+                raise HTTPException(status_code=404, detail="Payment not found")
+            if row[0] != "pending":
+                raise HTTPException(status_code=409, detail="Payment has already been reviewed")
+            db.execute("""
+                UPDATE payment_submissions
+                SET status = %s, reviewed_at = %s, reviewed_by = %s
+                WHERE id = %s
+            """, (new_status, time.time(), admin_id, payment_id))
+        return {"success": True, "status": new_status, "message": "Payment " + new_status}
+    except HTTPException:
+        raise
+    except psycopg.Error:
+        raise HTTPException(status_code=503, detail="Database temporarily unavailable")
 
 
 # ---------------- HOME ----------------
