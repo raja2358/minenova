@@ -141,14 +141,14 @@ async def start_command(message: Message):
         "👥 INVITE FRIENDS\n"
         "Earn 100 MineNova Points for each successful referral.\n\n"
         "💸 No deposit or mining fee is required. Points are campaign points, not withdrawable tokens. "
-        "Wallet verification is required before eligible NOVA distribution.\n\n"
+        "A valid BNB Smart Chain wallet address must be saved; ownership verification and final eligibility checks will be completed before NOVA distribution.\n\n"
         "Tap Open MineNova to get started, or Share Invite to invite friends.",
         reply_markup=InlineKeyboardMarkup(
             inline_keyboard=[
                 [
                     InlineKeyboardButton(
                         text="🚀 Open MineNova",
-                        web_app=WebAppInfo(url="https://raja2358.github.io/minenova/?v=104cd2a")
+                        web_app=WebAppInfo(url="https://raja2358.github.io/minenova/?v=19ee711")
                     )
                 ],
                 [InlineKeyboardButton(text="📤 Share Invite", url=share_url)]
@@ -264,7 +264,7 @@ async def referral_command(message: Message):
                 [InlineKeyboardButton(text="📤 Share Invite", url=share_url)],
                 [InlineKeyboardButton(
                     text="🚀 Open MineNova",
-                    web_app=WebAppInfo(url="https://raja2358.github.io/minenova/?v=104cd2a")
+                    web_app=WebAppInfo(url="https://raja2358.github.io/minenova/?v=19ee711")
                 )]
             ]
         )
@@ -284,7 +284,7 @@ async def wallet_command(message: Message):
                     InlineKeyboardButton(
                         text="🚀 Open MineNova Wallet",
                         web_app=WebAppInfo(
-                            url="https://raja2358.github.io/minenova/?v=104cd2a"
+                            url="https://raja2358.github.io/minenova/?v=19ee711"
                         )
                     )
                 ]
@@ -310,7 +310,7 @@ async def mywallet_command(message: Message):
     if not result or not result[0]:
         await message.answer(
             "❌ No wallet registered yet.\n"
-            "Open MineNova → Wallet → Connect Trust Wallet."
+            "Open MineNova → Wallet and save your public BNB Smart Chain (BEP-20) address."
         )
         return
 
