@@ -4,6 +4,7 @@ import hashlib
 import json
 import time
 import secrets
+from decimal import Decimal
 import urllib.request
 import urllib.parse
 
@@ -1132,7 +1133,7 @@ ETH_TREASURY_ADDRESS = os.getenv("CLAIM_FEE_TREASURY", "").strip()
 
 class EthPaymentVerifyRequest(BaseModel):
     intent_id: str = Field(min_length=20, max_length=100)
-    tx_hash: str = Field(regex=r"^0x[0-9a-fA-F]{64}$")
+    tx_hash: str = Field(pattern=r"^0x[0-9a-fA-F]{64}$")
 
 
 def eth_rpc(method: str, params: list):
@@ -1234,7 +1235,10 @@ def verify_eth_payment(payment: EthPaymentVerifyRequest, request: Request):
                 raise HTTPException(status_code=202, detail="Transaction not found or not mined yet")
             if receipt.get("status") != "0x1":
                 raise HTTPException(status_code=400, detail="Ethereum transaction failed")
-            if int(tx.get("chainId", "0x0"), 16) != ETH_MAINNET_CHAIN_ID:
+            if int(eth_rpc("eth_chainId", []), 16) != ETH_MAINNET_CHAIN_ID:
+                raise HTTPException(status_code=503, detail="Configured RPC is not connected to Ethereum Mainnet")
+            tx_chain_id = tx.get("chainId")
+            if tx_chain_id is not None and int(tx_chain_id, 16) != ETH_MAINNET_CHAIN_ID:
                 raise HTTPException(status_code=400, detail="Transaction is not on Ethereum Mainnet")
             if (tx.get("from") or "").lower() != wallet.lower():
                 raise HTTPException(status_code=400, detail="Payment sender does not match the verified wallet")
