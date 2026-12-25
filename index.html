@@ -181,6 +181,21 @@ textarea{min-height:75px;resize:vertical}
  <h1>Admin Panel</h1>
 
  <div class="card admin-card">
+  <h3>MineNova Overview</h3>
+  <div id="adminStats" class="stats"><div class="stat">Loading...</div></div>
+  <button class="secondary" onclick="loadAdminDashboard()">REFRESH DASHBOARD</button>
+ </div>
+ <div class="card admin-card">
+  <h3>All Members</h3>
+  <div id="adminMembers"><p>Loading members...</p></div>
+ </div>
+ <div class="card admin-card">
+  <h3>Payment / Claim Status</h3>
+  <p id="adminPaymentStatus">Checking status...</p>
+  <p>Members cannot claim NOVA yet. Payment and claim processing must remain closed until the BNB testnet contract and verified payment-to-claim flow are deployed and tested.</p>
+ </div>
+
+ <div class="card admin-card">
   <h3>Create New Task</h3>
 
   <input id="newTaskTitle" placeholder="Task title">
@@ -258,6 +273,8 @@ function showPage(id,button){
  if(id==="refer")loadReferrals();
 
  if(id==="wallet")loadWallet();
+
+ if(id==="admin")loadAdminDashboard();
 
 }
 
@@ -786,6 +803,51 @@ async function shareReferralLink(){
  const shareUrl="https://t.me/share/url?url="+encodeURIComponent(link)+"&text="+encodeURIComponent(shareText);
  if(tg && typeof tg.openTelegramLink==="function") tg.openTelegramLink(shareUrl);
  else window.open(shareUrl,"_blank","noopener");
+}
+
+
+/* ADMIN OVERVIEW */
+
+async function loadAdminDashboard(){
+ const statsEl=document.getElementById("adminStats");
+ const membersEl=document.getElementById("adminMembers");
+ const paymentEl=document.getElementById("adminPaymentStatus");
+ try{
+  const response=await fetch(API_BASE+"/admin/dashboard",{headers:authHeaders()});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||"Could not load admin dashboard");
+  statsEl.innerHTML="";
+  [
+   ["Total Members",data.stats.total_members],
+   ["Total Points",Number(data.stats.total_points).toLocaleString("en-IN")],
+   ["Members Mined",data.stats.members_mined],
+   ["Verified Wallets",data.stats.verified_wallets],
+   ["Reached 15 Days",data.stats.members_at_15_days],
+   ["Pending Tasks",data.stats.pending_tasks]
+  ].forEach(([label,value])=>{
+   const card=document.createElement("div");card.className="stat";
+   const title=document.createElement("span");title.textContent=label;
+   const number=document.createElement("strong");number.textContent=value;
+   card.append(title,number);statsEl.append(card);
+  });
+  membersEl.innerHTML="";
+  if(!data.members.length)membersEl.textContent="No members registered yet.";
+  data.members.forEach(member=>{
+   const card=document.createElement("div");card.className="card";
+   const details=document.createElement("p");
+   details.textContent=(member.username?"@"+member.username:"Telegram member")+
+    " | ID: "+member.user_id+" | Points: "+member.balance+
+    " | Mining: "+member.mining_days+"/15 | Wallet: "+
+    (member.wallet_verified?"Verified":"Not verified");
+   const wallet=document.createElement("p");wallet.className="wallet-address";
+   wallet.textContent=member.wallet_address||"No wallet saved";
+   card.append(details,wallet);membersEl.append(card);
+  });
+  paymentEl.textContent=data.payments_note;
+ }catch(error){
+  statsEl.textContent="Dashboard unavailable: "+error.message;
+  membersEl.textContent=error.message;
+ }
 }
 
 
