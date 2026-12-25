@@ -169,21 +169,31 @@ textarea{min-height:75px;resize:vertical}
   <p id="walletVerificationStatus">Not verified</p>
   <p>Never share your private key or recovery phrase. MineNova will never ask for them.</p>
  </div>
- <div class="card">
-  <h3>ETH Mainnet Claim Fee</h3>
-  <p>Claim fee: $11.11 worth of ETH at the live quote. Quote valid for 10 minutes. Ethereum Mainnet gas is paid separately.</p>
-  <button class="primary" id="ethQuoteButton" onclick="createEthQuote()">GET LIVE ETH QUOTE</button>
-  <div id="ethQuoteDetails" class="message" aria-live="polite"></div>
-  <button class="secondary hidden" id="ethPayButton" onclick="sendEthPayment()">PAY WITH TRUST WALLET</button>
-  <input id="ethTxHash" placeholder="Ethereum transaction hash (0x...)" autocomplete="off">
-  <button class="secondary" id="ethVerifyButton" onclick="verifyEthPayment()">VERIFY ETH PAYMENT</button>
-  <div id="ethPaymentMessage" class="message" aria-live="polite"></div>
- </div>
 </div>
 
 <!-- ADMIN -->
 <div class="page" id="admin">
  <h1>Admin Panel</h1>
+
+ <div class="card admin-card">
+  <h3>Campaign & Claim Controls</h3>
+  <p id="claimWindowStatus">Loading claim window...</p>
+  <button class="primary" id="claimToggleButton" onclick="toggleClaimWindow()">OPEN CLAIM / PAYMENT FOR MEMBERS</button>
+  <div id="claimControlMessage" class="message"></div>
+ </div>
+ <div class="card admin-card">
+  <h3>Campaign Overview</h3>
+  <div id="adminStats" class="stats"><div class="stat">Loading admin data...</div></div>
+  <button class="secondary" onclick="loadAdminDashboard()">REFRESH ADMIN DATA</button>
+ </div>
+ <div class="card admin-card">
+  <h3>All Members</h3>
+  <div id="adminMembers"><p>Loading members...</p></div>
+ </div>
+ <div class="card admin-card">
+  <h3>ETH Mainnet Payment Records</h3>
+  <div id="adminPayments"><p>Loading payment records...</p></div>
+ </div>
 
  <div class="card admin-card">
   <h3>Create New Task</h3>
@@ -263,6 +273,8 @@ function showPage(id,button){
  if(id==="refer")loadReferrals();
 
  if(id==="wallet")loadWallet();
+
+ if(id==="admin")loadAdminDashboard();
 
 }
 
@@ -912,6 +924,78 @@ async function verifyEthPayment(){
   if(!response.ok)throw new Error(data.detail||"Payment verification failed");
   message.textContent=data.message+" Status: "+data.status+".";
  }catch(error){message.textContent=error.message;}
+}
+
+
+/* ADMIN DASHBOARD AND CLAIM VISIBILITY CONTROL */
+
+async function loadAdminDashboard(){
+ const statsEl=document.getElementById("adminStats");
+ const membersEl=document.getElementById("adminMembers");
+ const paymentsEl=document.getElementById("adminPayments");
+ try{
+  const response=await fetch(API_BASE+"/admin/dashboard",{headers:authHeaders()});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||"Could not load admin dashboard");
+  document.getElementById("claimWindowStatus").textContent=data.claim_enabled
+   ?"CLAIM WINDOW: OPEN — payment options are visible to members."
+   :"CLAIM WINDOW: CLOSED — payment options are hidden from members.";
+  document.getElementById("claimToggleButton").textContent=data.claim_enabled
+   ?"CLOSE CLAIM / PAYMENT FOR MEMBERS":"OPEN CLAIM / PAYMENT FOR MEMBERS";
+  statsEl.innerHTML="";
+  [["Total Members",data.stats.total_members],["Total Points",Number(data.stats.total_points).toLocaleString("en-IN")],
+   ["Members Mined",data.stats.members_mined],["Verified Wallets",data.stats.verified_wallets],
+   ["Reached 15 Days",data.stats.members_at_15_days]].forEach(([label,value])=>{
+    const card=document.createElement("div");card.className="stat";
+    const span=document.createElement("span");span.textContent=label;
+    const strong=document.createElement("strong");strong.textContent=value;
+    card.append(span,strong);statsEl.append(card);
+   });
+  membersEl.innerHTML="";
+  if(!data.members.length)membersEl.textContent="No members found.";
+  data.members.forEach(m=>{
+   const card=document.createElement("div");card.className="card";
+   const info=document.createElement("p");
+   info.textContent=(m.username?"@"+m.username:"Telegram member")+" | ID: "+m.user_id+
+    " | Points: "+m.balance+" | Mining: "+m.mining_days+"/15 | Wallet: "+(m.wallet_verified?"Verified":"Not verified");
+   const wallet=document.createElement("p");wallet.className="wallet-address";
+   wallet.textContent=m.wallet_address||"No wallet address";
+   card.append(info,wallet);membersEl.append(card);
+  });
+  paymentsEl.innerHTML="";
+  if(!data.eth_payments.length)paymentsEl.textContent="No ETH payment records yet.";
+  data.eth_payments.forEach(p=>{
+   const card=document.createElement("div");card.className="card";
+   const info=document.createElement("p");
+   info.textContent="Member ID: "+p.user_id+" | Status: "+p.status+" | ETH amount (wei): "+p.amount_wei;
+   const hash=document.createElement("p");hash.textContent="Tx: "+(p.tx_hash||"Not paid");
+   card.append(info,hash);paymentsEl.append(card);
+  });
+ }catch(error){
+  statsEl.textContent="Admin data unavailable: "+error.message;
+  membersEl.textContent=error.message;paymentsEl.textContent=error.message;
+ }
+}
+
+async function toggleClaimWindow(){
+ const button=document.getElementById("claimToggleButton");
+ const currentlyOpen=document.getElementById("claimWindowStatus").textContent.includes("OPEN —");
+ const enabled=!currentlyOpen;
+ if(!confirm(enabled
+  ?"Open claim/payment options for all members now? Only do this after the 15-day mining campaign has ended."
+  :"Close claim/payment options for all members?"))return;
+ button.disabled=true;
+ try{
+  const response=await fetch(API_BASE+"/admin/claim-settings",{
+   method:"POST",headers:authHeaders(),body:JSON.stringify({enabled})
+  });
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||"Could not update claim settings");
+  document.getElementById("claimControlMessage").textContent=data.message;
+  await loadAdminDashboard();
+ }catch(error){
+  document.getElementById("claimControlMessage").textContent=error.message;
+ }finally{button.disabled=false;}
 }
 
 
