@@ -4,6 +4,7 @@ import hashlib
 import json
 import time
 import secrets
+from decimal import Decimal
 import urllib.request
 import urllib.parse
 
@@ -88,6 +89,40 @@ def init_db():
         db.execute("""
             CREATE INDEX IF NOT EXISTS idx_wallet_challenges_user
             ON wallet_challenges(user_id, created_at DESC)
+        """)
+
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS system_settings (
+                setting_key TEXT PRIMARY KEY,
+                setting_value TEXT NOT NULL,
+                updated_at DOUBLE PRECISION NOT NULL,
+                updated_by BIGINT
+            )
+        """)
+        db.execute("""
+            INSERT INTO system_settings (setting_key, setting_value, updated_at)
+            VALUES ('claim_enabled', 'false', %s)
+            ON CONFLICT (setting_key) DO NOTHING
+        """, (time.time(),))
+
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS eth_payment_intents (
+                intent_id TEXT PRIMARY KEY,
+                user_id BIGINT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+                wallet_address TEXT NOT NULL,
+                treasury_address TEXT NOT NULL,
+                amount_wei NUMERIC(78, 0) NOT NULL,
+                eth_usd_price NUMERIC(24, 8) NOT NULL,
+                expires_at DOUBLE PRECISION NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending',
+                tx_hash TEXT UNIQUE,
+                created_at DOUBLE PRECISION NOT NULL,
+                paid_at DOUBLE PRECISION
+            )
+        """)
+        db.execute("""
+            CREATE INDEX IF NOT EXISTS idx_eth_intents_user
+            ON eth_payment_intents(user_id, created_at DESC)
         """)
 
         db.execute("""
@@ -1099,3 +1134,233 @@ def reject_one_task(task_id: int, member_id: int, request: Request):
             status_code=503,
             detail="Database temporarily unavailable"
         )
+
+
+# ---------------- ETHEREUM MAINNET CLAIM FEE ----------------
+# $11.11 USD quoted in ETH using CoinGecko; each quote is locked for 10 minutes.
+ETH_MAINNET_CHAIN_ID = 1
+ETH_FEE_USD = "11.11"
+ETH_QUOTE_TTL = 600
+ETH_RPC_URL = os.getenv("ETH_MAINNET_RPC_URL")
+ETH_TREASURY_ADDRESS = os.getenv("CLAIM_FEE_TREASURY", "").strip()
+
+
+class EthPaymentVerifyRequest(BaseModel):
+    intent_id: str = Field(min_length=20, max_length=100)
+    tx_hash: str = Field(pattern=r"^0x[0-9a-fA-F]{64}$")
+
+
+def eth_rpc(method: str, params: list):
+    if not ETH_RPC_URL:
+        raise HTTPException(status_code=503, detail="Ethereum Mainnet RPC is not configured")
+    payload = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode()
+    req = urllib.request.Request(ETH_RPC_URL, data=payload,
+        headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=12) as response:
+            result = json.loads(response.read().decode())
+        if result.get("error") or "result" not in result:
+            raise ValueError("RPC error")
+        return result["result"]
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=502, detail="Ethereum RPC temporarily unavailable")
+
+
+def get_live_eth_usd_price() -> Decimal:
+    url = "https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "MineNova/1.0"})
+        with urllib.request.urlopen(req, timeout=10) as response:
+            data = json.loads(response.read().decode())
+        price = Decimal(str(data["ethereum"]["usd"]))
+        if price <= 0:
+            raise ValueError("Invalid ETH price")
+        return price
+    except Exception:
+        raise HTTPException(status_code=502, detail="Live ETH/USD quote is temporarily unavailable")
+
+
+def claims_are_enabled(db=None) -> bool:
+    if db is not None:
+        row = db.execute("SELECT setting_value FROM system_settings WHERE setting_key = 'claim_enabled'").fetchone()
+        return bool(row and str(row[0]).lower() == "true")
+    with get_db() as conn:
+        row = conn.execute("SELECT setting_value FROM system_settings WHERE setting_key = 'claim_enabled'").fetchone()
+    return bool(row and str(row[0]).lower() == "true")
+
+
+class ClaimSettingsRequest(BaseModel):
+    enabled: bool
+
+
+@app.get("/campaign/status")
+def campaign_status():
+    enabled = claims_are_enabled()
+    return {"claim_enabled": enabled}
+
+
+@app.get("/admin/dashboard")
+def admin_dashboard(request: Request):
+    admin_id = get_telegram_user(request)
+    require_admin(admin_id)
+    try:
+        with get_db() as db:
+            stats = db.execute("""
+                SELECT COUNT(*), COALESCE(SUM(balance), 0),
+                       COUNT(*) FILTER (WHERE mining_days >= 1),
+                       COUNT(*) FILTER (WHERE wallet_verified = TRUE),
+                       COUNT(*) FILTER (WHERE mining_days >= 15)
+                FROM users
+            """).fetchone()
+            users = db.execute("""
+                SELECT user_id, username, balance, mining_days, wallet_address, wallet_verified
+                FROM users ORDER BY balance DESC, user_id
+            """).fetchall()
+            payments = db.execute("""
+                SELECT intent_id, user_id, wallet_address, amount_wei, eth_usd_price,
+                       status, tx_hash, created_at, paid_at
+                FROM eth_payment_intents ORDER BY created_at DESC LIMIT 200
+            """).fetchall()
+            enabled = claims_are_enabled(db)
+        return {
+            "claim_enabled": enabled,
+            "stats": {"total_members": stats[0], "total_points": stats[1],
+                      "members_mined": stats[2], "verified_wallets": stats[3],
+                      "members_at_15_days": stats[4]},
+            "members": [{"user_id": r[0], "username": r[1], "balance": r[2],
+                         "mining_days": r[3] or 0, "wallet_address": r[4] or "",
+                         "wallet_verified": bool(r[5])} for r in users],
+            "eth_payments": [{"intent_id": r[0], "user_id": r[1], "wallet_address": r[2],
+                              "amount_wei": str(r[3]), "eth_usd_price": str(r[4]),
+                              "status": r[5], "tx_hash": r[6] or "",
+                              "created_at": r[7], "paid_at": r[8]} for r in payments]
+        }
+    except psycopg.Error:
+        raise HTTPException(status_code=503, detail="Database temporarily unavailable")
+
+
+@app.post("/admin/claim-settings")
+def update_claim_settings(settings: ClaimSettingsRequest, request: Request):
+    admin_id = get_telegram_user(request)
+    require_admin(admin_id)
+    try:
+        with get_db() as db:
+            db.execute("""
+                INSERT INTO system_settings (setting_key, setting_value, updated_at, updated_by)
+                VALUES ('claim_enabled', %s, %s, %s)
+                ON CONFLICT (setting_key) DO UPDATE
+                SET setting_value = EXCLUDED.setting_value,
+                    updated_at = EXCLUDED.updated_at,
+                    updated_by = EXCLUDED.updated_by
+            """, ("true" if settings.enabled else "false", time.time(), admin_id))
+        return {"success": True, "claim_enabled": settings.enabled,
+                "message": "Member claim/payment visibility is now " + ("ON" if settings.enabled else "OFF")}
+    except psycopg.Error:
+        raise HTTPException(status_code=503, detail="Database temporarily unavailable")
+
+
+@app.post("/payments/eth/quote")
+def create_eth_payment_quote(request: Request):
+    user_id = get_telegram_user(request)
+    if not claims_are_enabled():
+        raise HTTPException(status_code=403, detail="Claim and payment window is not open yet.")
+    if not is_valid_evm_address(ETH_TREASURY_ADDRESS):
+        raise HTTPException(status_code=503, detail="ETH treasury address is not configured correctly")
+    try:
+        with get_db() as db:
+            user = db.execute("SELECT wallet_address, wallet_verified FROM users WHERE user_id = %s", (user_id,)).fetchone()
+            if user is None:
+                raise HTTPException(status_code=404, detail="User not found")
+            wallet_address, wallet_verified = user
+            if not wallet_address or not wallet_verified:
+                raise HTTPException(status_code=403, detail="Verify your wallet ownership before requesting a payment quote")
+
+        price = get_live_eth_usd_price()
+        amount_wei = int((Decimal(ETH_FEE_USD) / price * Decimal(10**18)).to_integral_value(rounding="ROUND_CEILING"))
+        now = time.time()
+        expires_at = now + ETH_QUOTE_TTL
+        intent_id = secrets.token_urlsafe(32)
+        with get_db() as db:
+            db.execute("""
+                INSERT INTO eth_payment_intents
+                (intent_id, user_id, wallet_address, treasury_address, amount_wei, eth_usd_price, expires_at, created_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            """, (intent_id, user_id, wallet_address, ETH_TREASURY_ADDRESS, str(amount_wei), str(price), expires_at, now))
+        return {
+            "success": True, "intent_id": intent_id, "chain_id": ETH_MAINNET_CHAIN_ID,
+            "asset": "ETH", "fee_usd": ETH_FEE_USD, "eth_usd_price": str(price),
+            "amount_wei": str(amount_wei), "amount_eth": format(Decimal(amount_wei) / Decimal(10**18), "f"),
+            "treasury_address": ETH_TREASURY_ADDRESS, "wallet_address": wallet_address,
+            "expires_at": int(expires_at), "expires_in": ETH_QUOTE_TTL
+        }
+    except HTTPException:
+        raise
+    except psycopg.Error:
+        raise HTTPException(status_code=503, detail="Database temporarily unavailable")
+
+
+@app.post("/payments/eth/verify")
+def verify_eth_payment(payment: EthPaymentVerifyRequest, request: Request):
+    user_id = get_telegram_user(request)
+    if not claims_are_enabled():
+        raise HTTPException(status_code=403, detail="Claim and payment window is not open yet.")
+    tx_hash = payment.tx_hash.lower()
+    try:
+        with get_db() as db:
+            intent = db.execute("""
+                SELECT wallet_address, treasury_address, amount_wei, expires_at, status, tx_hash
+                FROM eth_payment_intents WHERE intent_id = %s AND user_id = %s FOR UPDATE
+            """, (payment.intent_id, user_id)).fetchone()
+            if intent is None:
+                raise HTTPException(status_code=404, detail="Payment quote not found")
+            wallet, treasury, expected_wei, expires_at, status, previous_hash = intent
+            if status == "paid":
+                if previous_hash == tx_hash:
+                    return {"success": True, "status": "paid", "tx_hash": tx_hash, "message": "Payment already verified"}
+                raise HTTPException(status_code=409, detail="This payment quote has already been used")
+            if time.time() > expires_at:
+                raise HTTPException(status_code=410, detail="Payment quote expired; request a new quote")
+            user = db.execute("SELECT wallet_address, wallet_verified FROM users WHERE user_id = %s", (user_id,)).fetchone()
+            if not user or not user[1] or user[0].lower() != wallet.lower():
+                raise HTTPException(status_code=403, detail="Verified wallet no longer matches this payment quote")
+
+            tx = eth_rpc("eth_getTransactionByHash", [tx_hash])
+            receipt = eth_rpc("eth_getTransactionReceipt", [tx_hash])
+            if tx is None or receipt is None:
+                raise HTTPException(status_code=202, detail="Transaction not found or not mined yet")
+            if receipt.get("status") != "0x1":
+                raise HTTPException(status_code=400, detail="Ethereum transaction failed")
+            if int(eth_rpc("eth_chainId", []), 16) != ETH_MAINNET_CHAIN_ID:
+                raise HTTPException(status_code=503, detail="Configured RPC is not connected to Ethereum Mainnet")
+            tx_chain_id = tx.get("chainId")
+            if tx_chain_id is not None and int(tx_chain_id, 16) != ETH_MAINNET_CHAIN_ID:
+                raise HTTPException(status_code=400, detail="Transaction is not on Ethereum Mainnet")
+            if (tx.get("from") or "").lower() != wallet.lower():
+                raise HTTPException(status_code=400, detail="Payment sender does not match the verified wallet")
+            if (tx.get("to") or "").lower() != treasury.lower():
+                raise HTTPException(status_code=400, detail="Payment recipient does not match the MineNova treasury")
+            if int(tx.get("value", "0x0"), 16) != int(expected_wei):
+                raise HTTPException(status_code=400, detail="Payment amount does not match the locked quote")
+            if tx.get("input", "0x") not in ("0x", "0x0"):
+                raise HTTPException(status_code=400, detail="Only a direct native ETH transfer is accepted")
+            latest_block = int(eth_rpc("eth_blockNumber", []), 16)
+            paid_block = int(receipt["blockNumber"], 16)
+            confirmations = latest_block - paid_block + 1
+            if confirmations < 3:
+                raise HTTPException(status_code=202, detail=f"Waiting for confirmations ({confirmations}/3)")
+            try:
+                db.execute("""
+                    UPDATE eth_payment_intents SET status = 'paid', tx_hash = %s, paid_at = %s
+                    WHERE intent_id = %s
+                """, (tx_hash, time.time(), payment.intent_id))
+            except psycopg.errors.UniqueViolation:
+                raise HTTPException(status_code=409, detail="This transaction has already been used")
+        return {"success": True, "status": "paid", "tx_hash": tx_hash,
+                "confirmations": confirmations,
+                "message": "ETH payment verified. Claim authorization is a separate step."}
+    except HTTPException:
+        raise
+    except psycopg.Error:
+        raise HTTPException(status_code=503, detail="Database temporarily unavailable")
