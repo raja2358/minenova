@@ -166,7 +166,8 @@ textarea{min-height:75px;resize:vertical}
    <p>On another device, scan the QR in Trust Wallet. On this phone, tap the app link below.</p>
    <canvas id="walletQrCanvas" style="max-width:100%;background:#fff;padding:10px;border-radius:10px"></canvas>
    <p><a id="trustWalletOpenLink" href="#" rel="noopener">OPEN TRUST WALLET SECURE LINK</a></p>
-   <p><a id="trustWalletUniversalLink" href="#" target="_blank" rel="noopener">App link not working? Open secure link</a></p>
+   <p><button class="secondary" type="button" id="openTrustWalletPairingButton" onclick="openTrustWalletPairing()">OPEN TRUST WALLET ON THIS PHONE</button></p>
+   <p><a id="trustWalletUniversalLink" href="#" target="_blank" rel="noopener" onclick="return openTrustWalletPairing(event)">Fallback: open secure connection link</a></p>
    <p id="walletPairingUri" class="message">Waiting for Trust Wallet pairing…</p>
   </div>
  </div>
@@ -781,6 +782,28 @@ async function saveManualWallet(){
  }
 }
 
+
+function openTrustWalletPairing(event){
+ if(event && typeof event.preventDefault==="function")event.preventDefault();
+ const link=document.getElementById("trustWalletUniversalLink");
+ const url=link && link.href;
+ if(!url || url==="#" || !/^https:\/\/link\.trustwallet\.com\/wc\?uri=/i.test(url)){
+  setWalletMessage("WalletConnect request is not ready yet. Tap CONNECT TRUST WALLET first.");
+  return false;
+ }
+ setWalletMessage("Opening the secure WalletConnect request in Trust Wallet...");
+ try{
+  if(tg && typeof tg.openLink==="function"){
+   tg.openLink(url);
+  }else{
+   window.location.href=url;
+  }
+ }catch(error){
+  console.error("Could not open Trust Wallet deep link:",error);
+  setWalletMessage("Could not open Trust Wallet. Please use the QR code or try again.");
+ }
+ return false;
+}
 
 async function initMineNovaWalletProvider(){
  if(mineNovaWalletProvider)return mineNovaWalletProvider;
