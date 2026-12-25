@@ -349,15 +349,17 @@ class PaymentSubmitRequest(BaseModel):
 PAYMENT_RECEIVING_ADDRESS = "0xd1c5C019991729b5874Fd78950aaD999d6113B56"
 PAYMENT_AMOUNT_USDT = 8.00
 PAYMENT_NETWORK = "BNB Smart Chain (BEP-20)"
+PAYMENT_CLAIM_ENABLED = os.getenv("PAYMENT_CLAIM_ENABLED", "false").strip().lower() == "true"
 
 
 @app.get("/payments/config")
 def payment_config():
     return {
         "success": True,
-        "amount_usdt": PAYMENT_AMOUNT_USDT,
-        "network": PAYMENT_NETWORK,
-        "receiving_address": PAYMENT_RECEIVING_ADDRESS
+        "enabled": PAYMENT_CLAIM_ENABLED,
+        "amount_usdt": PAYMENT_AMOUNT_USDT if PAYMENT_CLAIM_ENABLED else None,
+        "network": PAYMENT_NETWORK if PAYMENT_CLAIM_ENABLED else None,
+        "receiving_address": PAYMENT_RECEIVING_ADDRESS if PAYMENT_CLAIM_ENABLED else None
     }
 
 
@@ -384,6 +386,8 @@ def my_payment_submissions(request: Request):
 
 @app.post("/payments/submit")
 def submit_payment(payment: PaymentSubmitRequest, request: Request):
+    if not PAYMENT_CLAIM_ENABLED:
+        raise HTTPException(status_code=403, detail="NOVA claim payments are not open yet")
     user_id = get_telegram_user(request)
     sender_wallet = payment.sender_wallet.strip()
     tx_hash = payment.tx_hash.strip()
